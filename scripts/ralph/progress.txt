@@ -18,6 +18,7 @@ Started: 2026-04-10
 - e2e 测试使用 Playwright，配置在 playwright.config.ts，测试文件在 e2e/ 目录
 - e2e 测试使用 port 3099（通过 TEST_PORT 环境变量可配置），避免与 Docker 占用的 3000 端口冲突
 - e2e helpers：waitForPageReady() 在 e2e/helpers.ts
+- 现代浏览器（Chromium）可能返回 oklab() 而非 rgba() 颜色格式，e2e 测试中检查颜色 alpha 需兼容两种格式
 - 全局设计系统 CSS 变量定义在 globals.css :root 下，组件使用 var(--color-xxx) 引用
 - 字体通过 next/font/google 在 layout.tsx 设置 CSS 变量 --font-sans (Outfit) 和 --font-mono (JetBrains Mono)
 ---
@@ -73,4 +74,21 @@ Started: 2026-04-10
   - pulse-dot 动画定义在 globals.css 中，通过 animation 属性在组件中引用
   - e2e 测试中 webkitBackdropFilter 需要 unknown 中间转换才能通过 TS 检查
   - 无实例时测试通过检查空状态提示文字实现优雅降级
+---
+
+## 2026-04-10 - US-104
+- 重设计路径输入与控制面板：深色主题输入框 + focus 发光效果 + 渐变按钮
+- 路径输入框：bg-white/5 + border-white/10 + focus 时 border-accent + box-shadow rgba 发光
+- 迭代次数输入框：同样深色主题 + focus 发光
+- 启动按钮：green gradient (135deg, #10b981→#059669) + hover brightness + active scale
+- 停止按钮：red gradient (135deg, #ef4444→#dc2626)
+- 生成 PRD 按钮：purple gradient (135deg, #8b5cf6→#7c3aed)
+- 任务信息卡片：bg-white/5 + backdrop-blur + border-white/10 + rounded-xl
+- 所有文字颜色改用 CSS 变量
+- e2e/controls.spec.ts 5 个测试：focus 发光、渐变按钮、disabled 透明度、深色主题、迭代输入框
+- Files changed: src/app/page.tsx, e2e/controls.spec.ts
+- **Learnings for future iterations:**
+  - 现代浏览器可能返回 oklab() 而非 rgba() 格式的颜色值，e2e 测试需兼容两种格式
+  - onFocus/onBlur 直接操作 style 是在深色主题中实现 focus 发光的可靠方式（避免 Tailwind focus: 与行内样式冲突）
+  - data-testid 属性持续用于 e2e 测试定位（start-button、stop-button、prd-button、task-info-card）
 ---

@@ -81,7 +81,7 @@
         "e2e/controls.spec.ts 验证：路径输入框 focus 时 box-shadow 包含 rgba；启动按钮 background 包含 gradient；按钮 disabled 时 opacity < 1",
         "Typecheck passes"
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "US-105",
