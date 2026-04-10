@@ -60,3 +60,17 @@ Started: 2026-04-10
   - 内联 SVG 使用 var(--color-accent) 引用 CSS 变量可保持设计系统一致性
   - data-testid 属性方便 e2e 测试定位特定元素（如 header-bar、running-count）
 ---
+
+## 2026-04-10 - US-103
+- 重设计 InstanceList 实例卡片：玻璃拟态（bg-white/5 + backdrop-blur-md + border-white/10）、选中态蓝色边框发光、hover translateY(-2px) 动效
+- 状态指示器：running 状态使用 CSS @keyframes pulse-dot 脉冲动画，completed 蓝色，stopped 灰色
+- 进度条升级为 linear-gradient(accent→success) + box-shadow 发光
+- 所有文字颜色改用 CSS 变量（--color-text-primary/secondary/muted）
+- e2e/instance-list.spec.ts 5 个测试：卡片可见可点击、选中蓝色边框、hover transform、backdrop-filter、渐变进度条
+- Files changed: src/components/InstanceList.tsx, src/app/globals.css, e2e/instance-list.spec.ts
+- **Learnings for future iterations:**
+  - hover 动效使用 onMouseEnter/onMouseLeave 直接操作 style.transform，因为 Tailwind CSS hover:translate 在行内 style 中不生效
+  - pulse-dot 动画定义在 globals.css 中，通过 animation 属性在组件中引用
+  - e2e 测试中 webkitBackdropFilter 需要 unknown 中间转换才能通过 TS 检查
+  - 无实例时测试通过检查空状态提示文字实现优雅降级
+---

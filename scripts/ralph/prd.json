@@ -65,7 +65,7 @@
         "e2e/instance-list.spec.ts 验证：实例卡片可见且可点击切换选中态；选中卡片的 border-color 为蓝色系（RGB blue 通道 > 200）；卡片 hover 后 transform 包含 translateY",
         "Typecheck passes"
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "US-104",
