@@ -9,6 +9,9 @@ Started: 2026年 4月10日 星期五 18时30分12秒 CST
 - 使用 `node:fs/promises` 和 `node:path` 进行文件系统操作
 - `DirectoryItem` 类型支持可选的 `hasGit`/`hasRalph` 标记，后端通过 `access()` 检测子目录是否包含 `.git` 或 `scripts/ralph`
 - UI 组件使用递归 TreeList 模式实现可展开的文件树
+- Claude 会话管理器 `src/lib/claude-session-manager.ts` 是单例模式，参考 `process-manager.ts`
+- Claude CLI 参数：`--print -p <msg> --output-format stream-json`，续会话用 `--continue --session-id <id>`
+- stream-json 输出每行是 JSON，通过 `content_block_delta` 的 `delta.text` 提取流式文本，`session_id` 从 `system` 类型消息获取
 ---
 
 ## 2026-04-10 - US-001
@@ -33,4 +36,16 @@ Started: 2026年 4月10日 星期五 18时30分12秒 CST
   - 递归 TreeList 组件通过 `setNodes` 回调向上传递子节点更新，保持单向数据流
   - Modal 使用 `fixed inset-0 z-50` + `bg-black/40` 实现遮罩层，子元素 `flex items-center justify-center` 居中
   - 需要手动浏览器验证 UI 效果
+---
+
+## 2026-04-10 - US-003
+- 创建了 `src/lib/claude-session-manager.ts` 单例会话管理器
+- 在 `src/types/index.ts` 添加了 `ChatMessage` 和 `SessionInfo` 类型
+- 创建了 4 个 API 路由：create, send, stop, history（均在 `src/app/api/claude/` 下）
+- Files changed: `src/types/index.ts` (modified), `src/lib/claude-session-manager.ts` (new), `src/app/api/claude/create/route.ts` (new), `src/app/api/claude/send/route.ts` (new), `src/app/api/claude/stop/route.ts` (new), `src/app/api/claude/history/route.ts` (new)
+- **Learnings for future iterations:**
+  - 项目有 pre-commit linter hook，会自动格式化代码（简化冗余逻辑、合并条件等），commit 后需检查 linter 修改并 amend
+  - `getSession()` 返回 `null`（不是 `undefined`），与 `process-manager.ts` 的 `getTask()` 返回 `undefined` 不同，注意一致性
+  - `InternalSession` 使用 `currentProcess` 字段名（linter 重命名了 `process` 字段），区别于 `InternalTask` 的 `process` 字段
+  - Claude stream-json 的 session_id 在 `type: "system"` 消息中（linter 修正了从 `session_id` 字段改为检查 `type === "system"`）
 ---

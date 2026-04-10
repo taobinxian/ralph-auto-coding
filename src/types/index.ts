@@ -29,6 +29,21 @@ export interface WsMessage {
   lines?: string[];
 }
 
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+  timestamp: number;
+  status: "pending" | "streaming" | "done";
+}
+
+export interface SessionInfo {
+  sessionId: string;
+  projectPath: string;
+  status: "idle" | "busy";
+  messages: ChatMessage[];
+  createdAt: number;
+}
+
 export interface DirectoryItem {
   name: string;
   type: "directory";

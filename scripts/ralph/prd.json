@@ -60,7 +60,7 @@
         "Typecheck passes"
       ],
       "priority": 3,
-      "passes": false,
+      "passes": true,
       "notes": "Claude CLI 参数参考：claude --print -p 'message' 执行单次非交互对话；--continue --session-id <id> 延续已有会话上下文；--output-format stream-json 输出流式 JSON。会话管理器模式参考现有 src/lib/process-manager.ts。同一会话同时只允许一个 Claude 进程运行。"
     },
     {
