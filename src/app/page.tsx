@@ -469,7 +469,16 @@ export default function Home() {
       {/* Main content area with progress panel + terminal/chat */}
       {(isFullyValid || selectedInstanceId !== null) ? (
         <div className="flex gap-6" style={{ height: "calc(100vh - 320px)" }}>
-          {progressPath && <ProgressPanel projectPath={progressPath} />}
+          {progressPath && (
+            <ProgressPanel
+              projectPath={progressPath}
+              taskId={
+                selectedInstance?.source === "dashboard"
+                  ? selectedInstance.instanceId
+                  : undefined
+              }
+            />
+          )}
           <div className="flex min-h-0 flex-1 flex-col">
             {/* Tab switcher */}
             <div className="mb-2 flex gap-1">

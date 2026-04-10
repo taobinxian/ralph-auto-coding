@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 
 interface Story {
   id: string;
@@ -16,12 +16,42 @@ interface ProgressData {
   total: number;
 }
 
-export default function ProgressPanel({ projectPath }: { projectPath: string }) {
+export default function ProgressPanel({
+  projectPath,
+  taskId,
+}: {
+  projectPath: string;
+  taskId?: string;
+}) {
   const [progress, setProgress] = useState<ProgressData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [recentlyCompleted, setRecentlyCompleted] = useState<Set<string>>(new Set());
+  const prevPassedRef = useRef<Set<string>>(new Set());
 
-  const fetchProgress = async () => {
+  // Detect newly completed stories and trigger highlight
+  const applyProgressUpdate = useCallback((data: ProgressData) => {
+    const currentPassed = new Set(
+      data.stories.filter((s) => s.passes).map((s) => s.id)
+    );
+    const newlyDone: string[] = [];
+    currentPassed.forEach((id) => {
+      if (!prevPassedRef.current.has(id)) {
+        newlyDone.push(id);
+      }
+    });
+    prevPassedRef.current = currentPassed;
+
+    if (newlyDone.length > 0) {
+      setRecentlyCompleted(new Set(newlyDone));
+      setTimeout(() => setRecentlyCompleted(new Set()), 2000);
+    }
+
+    setProgress(data);
+    setError(null);
+  }, []);
+
+  const fetchProgress = useCallback(async () => {
     try {
       const res = await fetch(
         `/api/ralph/progress?path=${encodeURIComponent(projectPath)}`
@@ -31,24 +61,54 @@ export default function ProgressPanel({ projectPath }: { projectPath: string }) 
         setError(data.error);
         setProgress(null);
       } else {
-        setProgress(data);
-        setError(null);
+        applyProgressUpdate(data);
       }
     } catch {
       setError("无法连接到服务器");
     }
-  };
+  }, [projectPath, applyProgressUpdate]);
 
+  // WebSocket connection for real-time progress updates
+  useEffect(() => {
+    if (!taskId) return;
+
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const ws = new WebSocket(
+      `${protocol}//${window.location.host}/api/ralph/ws?taskId=${taskId}`
+    );
+
+    ws.onmessage = (e) => {
+      try {
+        const msg = JSON.parse(e.data);
+        if (msg.type === "progress-update" && msg.progress) {
+          applyProgressUpdate(msg.progress);
+        }
+      } catch {
+        // ignore parse errors
+      }
+    };
+
+    ws.onerror = () => {
+      // WebSocket failed, polling will continue as fallback
+    };
+
+    return () => {
+      ws.close();
+    };
+  }, [taskId, applyProgressUpdate]);
+
+  // Polling fallback — always active but less frequent when WebSocket is connected
   useEffect(() => {
     fetchProgress();
-    pollRef.current = setInterval(fetchProgress, 5000);
+    const interval = taskId ? 10000 : 5000;
+    pollRef.current = setInterval(fetchProgress, interval);
     return () => {
       if (pollRef.current) {
         clearInterval(pollRef.current);
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectPath]);
+  }, [projectPath, taskId]);
 
   if (error) {
     return (
@@ -97,7 +157,9 @@ export default function ProgressPanel({ projectPath }: { projectPath: string }) 
         {progress.stories.map((story) => (
           <div
             key={story.id}
-            className="rounded-lg border border-gray-100 bg-gray-50 px-3 py-2.5"
+            className={`rounded-lg border border-gray-100 bg-gray-50 px-3 py-2.5${
+              recentlyCompleted.has(story.id) ? " animate-pulse" : ""
+            }`}
           >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
