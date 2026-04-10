@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import DiffView from "./DiffView";
 
 interface ToolCallBlockProps {
@@ -76,24 +76,33 @@ function extractSummary(toolName: string, parsed: Record<string, unknown>): stri
 
 function extractFromPartial(toolName: string, input: string): string {
   // Extract known field values from partial JSON using regex
+  // input_json_delta accumulates as: {"command": "git status"} or {"file_path": "/foo/bar"}
+  // During streaming it may be incomplete: {"comma or {"command": "git st
   const fieldMap: Record<string, string[]> = {
-    Bash: ["command"],
+    Bash: ["command", "description"],
     Read: ["file_path"],
     Edit: ["file_path"],
-    Write: ["file_path"],
+    Write: ["file_path", "content"],
     Grep: ["pattern"],
     Glob: ["pattern"],
     Agent: ["description"],
     Skill: ["skill"],
+    TodoWrite: [],
   };
   const fields = fieldMap[toolName] ?? [];
   for (const field of fields) {
+    // Match both complete ("value") and incomplete ("val...) strings
     const match = input.match(new RegExp(`"${field}"\\s*:\\s*"([^"]*)`));
     if (match?.[1]) {
       return truncate(match[1], 80);
     }
   }
-  return `${toolName}...`;
+  // Fallback: try to extract any string value after first colon
+  const anyValue = input.match(/"[^"]+"\s*:\s*"([^"]{3,})/);
+  if (anyValue?.[1]) {
+    return truncate(anyValue[1], 80);
+  }
+  return "";
 }
 
 function truncate(str: string, maxLen: number): string {
@@ -104,10 +113,7 @@ function truncate(str: string, maxLen: number): string {
 export default function ToolCallBlock({ toolName, toolId, input, isComplete }: ToolCallBlockProps) {
   const [expanded, setExpanded] = useState(false);
 
-  const summary = useMemo(
-    () => getSummary(toolName, input, isComplete),
-    [toolName, input, isComplete]
-  );
+  const summary = getSummary(toolName, input, isComplete);
 
   const colorClass = getToolColor(toolName);
   const icon = getToolIcon(toolName);

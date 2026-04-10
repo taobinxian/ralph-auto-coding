@@ -97,35 +97,39 @@ export default function Home() {
       const data: InstancesResponse = await res.json();
       setInstances(data.instances);
 
-      // Derive runningTask from dashboard instances
-      const dashboardRunning = data.instances.find(
-        (i) => i.source === "dashboard" && i.status === "running"
-      );
-      if (dashboardRunning) {
-        setRunningTask({
-          taskId: dashboardRunning.instanceId,
-          projectPath: dashboardRunning.projectPath,
-          pid: dashboardRunning.pid,
-          startTime: dashboardRunning.startTime,
-          status: "running",
-        });
-      } else if (runningTask && runningTask.status === "running") {
-        // Task just finished - find it in instances
-        const finished = data.instances.find(
-          (i) => i.instanceId === runningTask.taskId
+      // Derive runningTask from dashboard instances using functional setState
+      // to avoid stale closure issues with setInterval
+      setRunningTask((prev) => {
+        const dashboardRunning = data.instances.find(
+          (i) => i.source === "dashboard" && i.status === "running"
         );
-        if (finished) {
-          setRunningTask({
-            taskId: finished.instanceId,
-            projectPath: finished.projectPath,
-            pid: finished.pid,
-            startTime: finished.startTime,
-            status: finished.status,
-          });
-        } else {
-          setRunningTask(null);
+        if (dashboardRunning) {
+          return {
+            taskId: dashboardRunning.instanceId,
+            projectPath: dashboardRunning.projectPath,
+            pid: dashboardRunning.pid,
+            startTime: dashboardRunning.startTime,
+            status: "running",
+          };
         }
-      }
+        // If we had a running task that's now finished
+        if (prev && prev.status === "running") {
+          const finished = data.instances.find(
+            (i) => i.instanceId === prev.taskId
+          );
+          if (finished) {
+            return {
+              taskId: finished.instanceId,
+              projectPath: finished.projectPath,
+              pid: finished.pid,
+              startTime: finished.startTime,
+              status: finished.status,
+            };
+          }
+          return null;
+        }
+        return prev;
+      });
 
       // Auto-select first instance on initial load
       if (!initialSelectionDone.current && data.instances.length > 0) {
@@ -137,7 +141,7 @@ export default function Home() {
     } catch {
       // ignore fetch errors
     }
-  }, [runningTask, validate]);
+  }, [validate]);
 
   useEffect(() => {
     fetchInstances();
@@ -226,15 +230,28 @@ export default function Home() {
   };
 
   const handleStop = async () => {
-    if (!runningTask) return;
+    const taskToStop = currentPathRunning ?? runningTask;
+    if (!taskToStop) return;
+    const stopTaskId = currentPathRunning ? currentPathRunning.instanceId : runningTask?.taskId;
+    if (!stopTaskId) return;
     setStopping(true);
     try {
-      await fetch("/api/ralph/stop", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ taskId: runningTask.taskId }),
-      });
-      setRunningTask({ ...runningTask, status: "stopped" });
+      if (currentPathRunning?.source === "external" && currentPathRunning.pid) {
+        await fetch("/api/ralph/kill", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pid: currentPathRunning.pid }),
+        });
+      } else {
+        await fetch("/api/ralph/stop", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ taskId: stopTaskId }),
+        });
+      }
+      if (runningTask?.taskId === stopTaskId) {
+        setRunningTask({ ...runningTask!, status: "stopped" });
+      }
     } catch {
       // ignore
     } finally {
@@ -252,7 +269,11 @@ export default function Home() {
     setPendingChatMessage(prompt);
   };
 
-  const isRunning = runningTask?.status === "running";
+  // Check if current path has a running task (not global - allows starting new instances on different paths)
+  const currentPathRunning = instances.find(
+    (i) => i.projectPath === path && i.status === "running"
+  );
+  const isRunning = !!currentPathRunning;
 
   // Derive selected instance and computed paths for detail view
   const selectedInstance = instances.find((i) => i.instanceId === selectedInstanceId) ?? null;
@@ -335,7 +356,7 @@ export default function Home() {
         </div>
       </header>
 
-      <div className="p-8">
+      <div className="p-8 flex flex-col" style={{ minHeight: "calc(100vh - 64px)" }}>
 
       {/* Instance List */}
       <div className="animate-fade-in-up" style={{ animationDelay: "100ms" }}>
@@ -552,7 +573,7 @@ export default function Home() {
 
       {/* Main content area with progress panel + terminal/chat */}
       {(isFullyValid || selectedInstanceId !== null) ? (
-        <div className="flex gap-6 animate-fade-in-up" style={{ height: "calc(100vh - 320px)", animationDelay: "300ms" }}>
+        <div className="flex gap-6 animate-fade-in-up flex-1 min-h-0" style={{ animationDelay: "300ms" }}>
           {progressPath && (
             <ProgressPanel
               projectPath={progressPath}
