@@ -22,6 +22,7 @@ interface InternalTask extends TaskInfo {
   process: ChildProcess;
   subscribers: Set<WebSocket>;
   outputBuffer: string[];
+  exitCode: number | null;
 }
 
 const MAX_BUFFER_LINES = 1000;
@@ -43,6 +44,18 @@ class ProcessManager {
       stdio: ["ignore", "pipe", "pipe"],
     });
 
+    // Clear old non-running task buffers when starting a new task
+    for (const [id, oldTask] of this.tasks) {
+      if (oldTask.status !== "running") {
+        oldTask.outputBuffer = [];
+        for (const ws of oldTask.subscribers) {
+          ws.close();
+        }
+        oldTask.subscribers.clear();
+        this.tasks.delete(id);
+      }
+    }
+
     const task: InternalTask = {
       taskId,
       projectPath,
@@ -52,6 +65,7 @@ class ProcessManager {
       process: child,
       subscribers: new Set(),
       outputBuffer: [],
+      exitCode: null,
     };
 
     this.tasks.set(taskId, task);
@@ -73,6 +87,7 @@ class ProcessManager {
     child.on("close", (code) => {
       const t = this.tasks.get(taskId);
       if (t) {
+        t.exitCode = code ?? 1;
         if (t.status === "running") {
           t.status = "completed";
         }
@@ -127,6 +142,17 @@ class ProcessManager {
     }
 
     task.subscribers.add(ws);
+
+    // If task already finished, send exit status to the new subscriber
+    if (task.status !== "running" && task.exitCode !== null) {
+      const exitMsg: WsMessage = {
+        type: "exit",
+        code: task.exitCode,
+        timestamp: Date.now(),
+      };
+      ws.send(JSON.stringify(exitMsg));
+    }
+
     return true;
   }
 

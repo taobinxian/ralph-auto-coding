@@ -89,7 +89,7 @@ export default function Home() {
     };
   }, [path, validate]);
 
-  // Fetch running tasks on mount and start polling
+  // Fetch running tasks and start polling
   const fetchStatus = useCallback(async () => {
     try {
       const res = await fetch("/api/ralph/status");
@@ -107,8 +107,27 @@ export default function Home() {
     }
   }, [runningTask]);
 
+  // Recover state on page refresh: restore path, validation, and task from server
   useEffect(() => {
-    fetchStatus();
+    const recoverState = async () => {
+      try {
+        const res = await fetch("/api/ralph/status");
+        const data: { tasks: TaskInfo[] } = await res.json();
+        // Prefer running task, fallback to most recent completed/stopped
+        const running = data.tasks.find((t) => t.status === "running");
+        const target = running || (data.tasks.length > 0
+          ? [...data.tasks].sort((a, b) => b.startTime - a.startTime)[0]
+          : null);
+        if (target) {
+          setRunningTask(target);
+          setPath(target.projectPath);
+          validate(target.projectPath);
+        }
+      } catch {
+        // ignore
+      }
+    };
+    recoverState();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
