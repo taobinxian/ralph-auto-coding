@@ -19,6 +19,7 @@ app.prepare().then(() => {
   });
 
   const wss = new WebSocketServer({ noServer: true });
+  const claudeWss = new WebSocketServer({ noServer: true });
 
   server.on("upgrade", (request, socket, head) => {
     const { pathname, query } = parse(request.url || "", true);
@@ -54,9 +55,6 @@ app.prepare().then(() => {
       processManager.unsubscribe(taskId, ws);
     });
   });
-
-  // Claude session WebSocket
-  const claudeWss = new WebSocketServer({ noServer: true });
 
   claudeWss.on("connection", (ws: WebSocket, _request: unknown, query: Record<string, string | string[] | undefined>) => {
     const sessionId = typeof query.sessionId === "string" ? query.sessionId : undefined;
