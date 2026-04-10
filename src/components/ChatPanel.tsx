@@ -10,7 +10,9 @@ import { formatRelativeTime } from "@/lib/format-utils";
 import {
   parseStreamEvent,
   parseToolResult,
+  updateStats,
   type ChatBlock,
+  type SessionStats,
 } from "@/lib/stream-parser";
 import ThinkingBlock from "@/components/chat/ThinkingBlock";
 import ToolCallBlock from "@/components/chat/ToolCallBlock";
@@ -231,11 +233,46 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
   const [sendError, setSendError] = useState(false);
   const lastSentMessageRef = useRef<string>("");
 
+  // Session stats
+  const [sessionStats, setSessionStats] = useState<SessionStats>({
+    durationMs: 0,
+    totalCostUsd: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    toolCallCount: 0,
+    filesChanged: new Map(),
+  });
+  const [turnCount, setTurnCount] = useState(0);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [filesExpanded, setFilesExpanded] = useState(false);
+
   // PRD preview/save state per message index
   const [previewOpen, setPreviewOpen] = useState<Record<number, boolean>>({});
   const [savedMessages, setSavedMessages] = useState<Set<number>>(new Set());
   const [savingIndex, setSavingIndex] = useState<number | null>(null);
   const [saveError, setSaveError] = useState<Record<number, string>>({});
+
+  // Streaming timer: start on streaming, stop when done
+  useEffect(() => {
+    if (streaming) {
+      setElapsedSeconds(0);
+      timerRef.current = setInterval(() => {
+        setElapsedSeconds((s) => s + 1);
+      }, 1000);
+    } else {
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+    }
+    return () => {
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+    };
+  }, [streaming]);
 
   // Auto-scroll to bottom
   const scrollToBottom = useCallback(() => {
@@ -343,6 +380,22 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
 
           // Snapshot blocks into the message
           const finalBlocks = [...chatBlocksRef.current];
+
+          // Accumulate session stats
+          setTurnCount((c) => c + 1);
+          if (msg.stats) {
+            setSessionStats((prev) => ({
+              ...prev,
+              durationMs: prev.durationMs + (msg.stats!.durationMs || 0),
+              totalCostUsd: prev.totalCostUsd + (msg.stats!.totalCostUsd || 0),
+              inputTokens: prev.inputTokens + (msg.stats!.inputTokens || 0),
+              outputTokens: prev.outputTokens + (msg.stats!.outputTokens || 0),
+            }));
+          }
+          // Update tool call count and file changes from blocks
+          if (finalBlocks.length > 0) {
+            setSessionStats((prev) => updateStats(prev, finalBlocks));
+          }
 
           setMessages((prev) => {
             const last = prev[prev.length - 1];
@@ -494,6 +547,17 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
       setMessages([]);
       chatBlocksRef.current = [];
       setChatBlocks([]);
+      setSessionStats({
+        durationMs: 0,
+        totalCostUsd: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        toolCallCount: 0,
+        filesChanged: new Map(),
+      });
+      setTurnCount(0);
+      setElapsedSeconds(0);
+      setFilesExpanded(false);
       return;
     }
   };
@@ -693,6 +757,68 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
 
         <div ref={messagesEndRef} />
       </div>
+
+      {/* Stats bar */}
+      {(turnCount > 0 || streaming) && (
+        <div className="border-t border-gray-700 bg-[#1c2128] px-4 py-1.5">
+          <div className="flex items-center justify-between text-xs text-gray-500">
+            <div className="flex items-center gap-3">
+              {streaming ? (
+                <span className="text-blue-400 font-mono tabular-nums">
+                  ⏱ {elapsedSeconds}s
+                </span>
+              ) : (
+                <span>{turnCount} 轮对话</span>
+              )}
+              {(sessionStats.inputTokens + sessionStats.outputTokens) > 0 && (
+                <span>
+                  {((sessionStats.inputTokens + sessionStats.outputTokens) / 1000).toFixed(1)}k tokens
+                </span>
+              )}
+              {sessionStats.totalCostUsd > 0 && (
+                <span>${sessionStats.totalCostUsd.toFixed(4)}</span>
+              )}
+              {sessionStats.toolCallCount > 0 && (
+                <span>🔧 {sessionStats.toolCallCount}</span>
+              )}
+            </div>
+            {sessionStats.filesChanged.size > 0 && (
+              <button
+                onClick={() => setFilesExpanded(!filesExpanded)}
+                className="flex items-center gap-1 hover:text-gray-300 transition-colors"
+              >
+                <span>📁 {sessionStats.filesChanged.size} 个文件</span>
+                <span className="text-[10px]">{filesExpanded ? "▼" : "▶"}</span>
+              </button>
+            )}
+          </div>
+          {filesExpanded && sessionStats.filesChanged.size > 0 && (
+            <div className="mt-1.5 pt-1.5 border-t border-gray-700/50 space-y-0.5">
+              {Array.from(sessionStats.filesChanged.entries())
+                .sort(([, a], [, b]) => {
+                  const order = { created: 0, modified: 1, read: 2 };
+                  return order[a] - order[b];
+                })
+                .map(([filePath, action]) => (
+                  <div key={filePath} className="flex items-center gap-2 text-xs font-mono">
+                    <span
+                      className={
+                        action === "created"
+                          ? "text-green-400"
+                          : action === "modified"
+                            ? "text-yellow-400"
+                            : "text-gray-500"
+                      }
+                    >
+                      {action === "created" ? "+" : action === "modified" ? "~" : "→"}
+                    </span>
+                    <span className="text-gray-400 truncate">{filePath}</span>
+                  </div>
+                ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Input area */}
       <div className="border-t border-gray-700 bg-[#0d1117] px-4 py-3">

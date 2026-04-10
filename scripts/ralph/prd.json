@@ -199,7 +199,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 10,
-      "passes": false,
+      "passes": true,
       "notes": "Cmd 用 e.metaKey 判断（macOS），Ctrl 用 e.ctrlKey（Linux/Windows）。中断需判断当前有 streaming 消息（messages 最后一条 status === 'streaming'）。清屏只清 messages state + chatBlocks state。"
     },
     {
@@ -218,7 +218,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 11,
-      "passes": false,
+      "passes": true,
       "notes": "统计在前端累积，服务重启或会话切换后重置。计时器用 useState + setInterval 实现，streaming 状态变化时控制启停。"
     },
     {

@@ -106,3 +106,24 @@ Started: 2026年 4月10日 星期五 20时13分54秒 CST
   - ToolCallBlock 的 renderExpandedContent 函数在 toolName==='Edit' && isComplete 时解析 input JSON 的 old_string/new_string/file_path，解析失败降级为普通 JSON 展示
   - DiffView 使用 table 布局确保行号对齐，overflow-x-auto 支持长行水平滚动
 ---
+
+## 2026-04-10 - US-010
+- What was implemented: 输入区域升级为终端风格 — 绿色 ❯ 提示符、内嵌发送按钮、Cmd/Ctrl+C 中断流式响应、Cmd/Ctrl+L 清屏、快捷键提示、发送失败重试
+- Files changed: src/components/ChatPanel.tsx (输入区域重构 + handleKeyDown 快捷键 + sendError 状态 + lastSentMessageRef 重试)
+- **Learnings for future iterations:**
+  - handleSend 中 setInput("") 在发送前执行，发送失败时 input 已清空，需用 lastSentMessageRef 保存最后发送的消息供重试使用
+  - Cmd+C 中断条件：e.metaKey || e.ctrlKey，且 !input.trim() && streaming，避免与正常复制冲突
+  - Cmd+L 清屏需同时清 messages state + chatBlocksRef + chatBlocks state
+  - textarea 内嵌按钮用 relative 容器 + absolute 按钮，textarea 右侧 pr-14 避免文字重叠
+---
+
+## 2026-04-10 - US-011
+- What was implemented: 在 ChatPanel 底部（输入框上方）添加统计栏，显示会话轮数、token 用量、API 费用、工具调用次数、实时计时器和文件变更摘要
+- Files changed: src/components/ChatPanel.tsx (新增 sessionStats/turnCount/elapsedSeconds state + timer effect + stats bar UI + updateStats 集成)
+- **Learnings for future iterations:**
+  - updateStats 从 stream-parser.ts 导入，在 claude-done 时对 finalBlocks 调用，累积 toolCallCount 和 filesChanged
+  - 统计用 setSessionStats 在 claude-done 时累加 durationMs/totalCostUsd/inputTokens/outputTokens，同时用 updateStats 更新 toolCallCount 和 filesChanged
+  - elapsedSeconds 通过 setInterval 每秒递增，streaming 变为 true 时重置并启动，变为 false 时清除
+  - Cmd+L 清屏时需同时重置 sessionStats/turnCount/elapsedSeconds/filesExpanded
+  - filesChanged 是 Map<string, action>，按 created > modified > read 排序展示
+---
