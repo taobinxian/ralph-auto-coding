@@ -33,7 +33,7 @@
         "e2e/design-system.spec.ts 验证：body 的 computed background-color 为深色（RGB 各通道 < 30）；页面包含 --color-accent CSS 变量；无 bg-gray-50 类名残留",
         "Typecheck passes"
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "US-102",

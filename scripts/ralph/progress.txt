@@ -18,6 +18,8 @@ Started: 2026-04-10
 - e2e 测试使用 Playwright，配置在 playwright.config.ts，测试文件在 e2e/ 目录
 - e2e 测试使用 port 3099（通过 TEST_PORT 环境变量可配置），避免与 Docker 占用的 3000 端口冲突
 - e2e helpers：waitForPageReady() 在 e2e/helpers.ts
+- 全局设计系统 CSS 变量定义在 globals.css :root 下，组件使用 var(--color-xxx) 引用
+- 字体通过 next/font/google 在 layout.tsx 设置 CSS 变量 --font-sans (Outfit) 和 --font-mono (JetBrains Mono)
 ---
 
 ## 2026-04-10 - US-100
@@ -31,4 +33,18 @@ Started: 2026-04-10
   - 本机 port 3000 被 Docker 占用，e2e 测试需使用不同端口（默认 3099）
   - Playwright webServer 的 reuseExistingServer 在非 CI 环境下为 true，会复用已存在的服务器
   - Next.js client component 渲染需要等 networkidle，getByText 需要足够的 timeout
+---
+
+## 2026-04-10 - US-101
+- 建立全局设计系统：CSS 变量色板（12+ 变量）、Outfit + JetBrains Mono 字体、深色背景 + 网格纹理
+- globals.css 定义 :root CSS 变量和 body::before 网格伪元素
+- layout.tsx 通过 next/font/google 引入字体，body 应用深色主题
+- page.tsx main 元素移除 bg-gray-50 浅色背景
+- e2e/design-system.spec.ts 验证深色背景、CSS 变量、无 bg-gray-50 残留
+- Files changed: src/app/globals.css, src/app/layout.tsx, src/app/page.tsx, e2e/design-system.spec.ts
+- **Learnings for future iterations:**
+  - 修改 layout.tsx 后可能触发 webpack cache 损坏，需要 rm -rf .next 清除缓存
+  - TerminalOutput 和 ChatPanel 使用硬编码颜色（bg-[#1e1e1e] 等），不受 CSS 变量影响，无需特殊保护
+  - hover:bg-gray-50 也会匹配 [class*="bg-gray-50"] 选择器，e2e 测试检查残留时需要精确匹配
+  - next/font/google 的 Outfit 字体通过 variable 属性设置 CSS 变量后，需用 font-[family-name:var(--font-sans)] 应用
 ---
