@@ -98,7 +98,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 5,
-      "passes": false,
+      "passes": true,
       "notes": "独立组件，只负责工具调用展示。工具结果由 US-006 的 ToolResultBlock 组件负责。"
     },
     {
@@ -119,7 +119,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 6,
-      "passes": false,
+      "passes": true,
       "notes": "toolName 用于判断渲染策略，从父组件（ChatPanel 集成时）传入。Read 结果中的文件路径可从对应 ToolCallBlock 的 input 中获取，但本组件不负责关联——由 US-007 的集成逻辑处理 toolId 匹配。"
     },
     {

@@ -51,3 +51,24 @@ Started: 2026年 4月10日 星期五 20时13分54秒 CST
   - 复用了 react-markdown + remark-gfm 做 Markdown 渲染，与 ChatPanel 一致
   - prose prose-invert 类用于 Markdown 内容的暗色主题排版
 ---
+
+## 2026-04-10 - US-005
+- What was implemented: 创建 src/components/chat/ToolCallBlock.tsx 工具调用终端风格展示组件
+- Files changed: src/components/chat/ToolCallBlock.tsx (新建)
+- **Learnings for future iterations:**
+  - ToolCallBlock 使用 TOOL_COLORS 映射工具名到彩色样式（Bash=green, Read=blue, Edit=yellow, Write=purple, Grep=cyan, Glob=orange）
+  - getSummary 根据工具类型从 input JSON 提取摘要（Bash→command, Read→file_path, Edit→file_path+'修改', Write→file_path+'创建', Grep/Glob→pattern）
+  - 流式期间（isComplete=false）input 可能不完整，此时显示 "toolName..." 占位
+  - 参数详情默认折叠，展开后格式化为 JSON pretty-print
+---
+
+## 2026-04-10 - US-006
+- What was implemented: 创建 src/components/chat/ToolResultBlock.tsx 工具结果差异化渲染组件
+- Files changed: src/components/chat/ToolResultBlock.tsx (新建)
+- **Learnings for future iterations:**
+  - ToolResultBlock 根据 toolName 差异化渲染：Bash→终端风格输出（>20行折叠），Read→代码块+文件名标签，Edit→绿色"✓ 文件已修改"，Write→绿色"✓ 文件已创建"，其他→原始代码块
+  - isError=true 时使用红色边框和红色文字
+  - 默认折叠阈值：Bash >20 行，其他 >50 行
+  - 组件通过 ml-4 pl-3 border-l-2 border-gray-600 表示与 ToolCallBlock 的从属关系
+  - toolName 由父组件传入（US-007 集成时通过 toolId 匹配 ToolUseBlock 获取）
+---
