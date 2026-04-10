@@ -145,7 +145,7 @@
         "e2e/animations.spec.ts 验证：页面加载后 1s 内顶栏元素的 opacity 为 1（入场动画完成）；点击启动按钮后按钮 transform 短暂变化；TerminalOutput 内部无 .custom-scrollbar 类",
         "Typecheck passes"
       ],
-      "passes": false
+      "passes": true
     }
   ]
 }

@@ -139,3 +139,19 @@ Started: 2026-04-10
   - 清除 .next 缓存可解决 webpack SSR TypeError（修改多个组件后常见）
   - data-testid 用于 folder-picker-overlay、folder-picker-cancel、prd-form-overlay、archive-modal-overlay
 ---
+
+## 2026-04-10 - US-108
+- 添加全局微交互与入场动画
+- globals.css 定义 @keyframes fadeInUp 和 fadeIn 动画，.animate-fade-in-up 类
+- globals.css 定义 .custom-scrollbar 类（6px 宽、rgba 白色 thumb、透明 track）
+- globals.css 添加全局 button transition: transform 0.1s + active scale(0.97)
+- page.tsx 四个区域（顶栏/实例列表/控制面板/主内容区）添加 .animate-fade-in-up + 递增 animation-delay (0/100/200/300ms)
+- InstanceList 和 ProgressPanel 添加 .custom-scrollbar 类，TerminalOutput 和 ChatPanel 不添加
+- e2e/animations.spec.ts 3 个测试：入场动画完成后 opacity=1、按钮 transform transition、TerminalOutput 无 custom-scrollbar
+- Files changed: src/app/globals.css, src/app/page.tsx, src/components/InstanceList.tsx, src/components/ProgressPanel.tsx, e2e/animations.spec.ts
+- **Learnings for future iterations:**
+  - Tailwind v4 globals.css 中可直接写 @keyframes 和普通 CSS 类，无需 @layer
+  - animate-fade-in-up 需设默认 opacity:0，配合 animation-fill-mode: forwards 实现初始隐藏→动画后显示
+  - animation-delay 通过 inline style 设置（Tailwind 无内置 delay 变体对任意值支持）
+  - 全局 button:active { transform: scale(0.97) } 会与组件内已有的 active:scale-[0.97] 叠加，但效果一致不冲突
+---
