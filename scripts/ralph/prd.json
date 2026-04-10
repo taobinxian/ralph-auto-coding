@@ -303,7 +303,7 @@
         "集成验证：在测试脚本中 new RalphRunner()，调用 start() 对一个有 prd.json（至少 1 个 passes:false story）的测试项目执行，确认：1) onIterationStart 被调用且 storyId 正确 2) onStreamEvent 收到多个事件 3) 迭代结束后 prd.json 中对应 story 的 passes 变为 true 4) onComplete 被调用"
       ],
       "priority": 15,
-      "passes": false,
+      "passes": true,
       "notes": "RalphRunner 是普通类，每次启动创建新实例，由 ProcessManager 持有引用。不使用 globalThis 单例（单例是 ProcessManager 的职责）。claude 在 projectPath 下运行时会自动发现并加载该目录的 CLAUDE.md（包括 scripts/ralph/CLAUDE.md），所以 prompt 不需要传入 CLAUDE.md 内容。"
     },
     {

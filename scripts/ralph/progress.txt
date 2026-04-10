@@ -159,3 +159,16 @@ Started: 2026年 4月10日 星期五 20时13分54秒 CST
   - handleStart 拆分为 doStart（实际启动）和 handleStart（前置归档检查），Modal 回调调用 doStart
   - archiveModal state 用 type 字段区分 "needsArchive"（不同分支）和 "continueProgress"（同分支有进度）两种提示
 ---
+
+## 2026-04-10 - US-015
+- What was implemented: 创建 src/lib/ralph-runner.ts — RalphRunner 类，Node.js 替代 ralph.sh 的迭代引擎
+- Files changed: src/lib/ralph-runner.ts (新建)
+- **Learnings for future iterations:**
+  - RalphRunner 是普通类（非单例），每次启动 new 一个实例，由 ProcessManager 持有引用
+  - start(projectPath, maxIterations) 是异步方法，内部循环：读 prd.json → 找最高优先级 passes:false story → spawn claude → 等待退出 → 重读 prd.json 检查进度
+  - claude 命令使用 stream-json + verbose + include-partial-messages + dangerously-skip-permissions
+  - stdout 使用行缓冲（stdoutRemainder）解析 JSON 流，与 claude-session-manager.ts 模式一致
+  - 回调接口：onIterationStart、onStreamEvent、onIterationEnd、onComplete、onProgressUpdate
+  - stop() 通过设置 stopped 标志 + kill 子进程组实现
+  - handleStreamLine 将 stream_event 的 event 字段通过 onStreamEvent 转发，result 事件也转发（附加 type: ralph_result）
+---
