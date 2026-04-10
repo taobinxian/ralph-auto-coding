@@ -342,7 +342,7 @@
         "E2E 验证：在 Dashboard 上选择一个有 prd.json 的项目，点击启动 Ralph，确认终端输出区域依次显示：1) 迭代分隔线（蓝色，含 story ID 和标题）2) 思考过程（灰色斜体）3) 工具调用（彩色工具名 + 摘要）4) 工具结果 5) 文本回复 6) 迭代结束标记（绿色 ✓）。同时确认 ProgressPanel 的 story 状态在迭代结束后立即更新（不等 5 秒轮询）"
       ],
       "priority": 17,
-      "passes": false,
+      "passes": true,
       "notes": "复用 ChatPanel 的 block 渲染组件，Ralph 终端和 Claude 对话视觉体验一致。迭代分隔线是 Ralph 特有的。fallback 模式确保外部实例（source='external'）仍能显示纯文本。"
     },
     {

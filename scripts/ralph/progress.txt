@@ -186,3 +186,15 @@ Started: 2026年 4月10日 星期五 20时13分54秒 CST
   - runner.start() 是 async 方法，通过 .catch() 处理异常并广播 exit 事件
   - POST /api/ralph/start 和 stop 路由接口不变，无需修改
 ---
+
+## 2026-04-10 - US-017
+- What was implemented: 重构 TerminalOutput.tsx，复用 stream-parser.ts 和 chat/ 子组件实现结构化事件渲染
+- Files changed: src/components/TerminalOutput.tsx (重写)
+- **Learnings for future iterations:**
+  - TerminalOutput 使用 RenderItem 联合类型（iteration-start | iteration-end | blocks | text）管理渲染内容
+  - 每次迭代开始（iteration-start）时将当前 blocks 快照到 items 数组，然后清空重新累积
+  - BlocksRenderer 组件复用 ChatPanel 的 AssistantBlocks 模式：按 block 类型分发到 ThinkingBlock/ToolCallBlock/ToolResultBlock
+  - replay 消息中 lines 是序列化的 WsMessage JSON 字符串，需要逐行解析重建 RenderItem 数组
+  - 保留 stdout/stderr 文本行 + ANSI 颜色渲染作为 fallback（兼容外部 ralph.sh 启动的实例）
+  - currentBlocksRef + currentBlocks state 双重管理模式与 ChatPanel 一致
+---
