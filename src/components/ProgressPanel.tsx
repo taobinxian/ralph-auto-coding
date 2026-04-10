@@ -112,16 +112,33 @@ export default function ProgressPanel({
 
   if (error) {
     return (
-      <div className="w-80 shrink-0 rounded-lg border border-red-200 bg-red-50 p-4">
-        <p className="text-sm text-red-600">{error}</p>
+      <div
+        className="w-80 shrink-0 rounded-xl border p-4"
+        style={{
+          background: "rgba(239, 68, 68, 0.1)",
+          backdropFilter: "blur(12px)",
+          WebkitBackdropFilter: "blur(12px)",
+          borderColor: "rgba(239, 68, 68, 0.3)",
+        }}
+      >
+        <p className="text-sm" style={{ color: "var(--color-danger)" }}>{error}</p>
       </div>
     );
   }
 
   if (!progress) {
     return (
-      <div className="w-80 shrink-0 rounded-lg border border-gray-200 bg-white p-4">
-        <p className="text-sm text-gray-400">加载进度中...</p>
+      <div
+        data-testid="progress-panel"
+        className="w-80 shrink-0 rounded-xl border p-4"
+        style={{
+          background: "rgba(255, 255, 255, 0.05)",
+          backdropFilter: "blur(12px)",
+          WebkitBackdropFilter: "blur(12px)",
+          borderColor: "rgba(255, 255, 255, 0.1)",
+        }}
+      >
+        <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>加载进度中...</p>
       </div>
     );
   }
@@ -129,55 +146,150 @@ export default function ProgressPanel({
   const pct = progress.total > 0 ? (progress.completed / progress.total) * 100 : 0;
 
   return (
-    <div className="w-80 shrink-0 overflow-y-auto rounded-lg border border-gray-200 bg-white">
+    <div
+      data-testid="progress-panel"
+      className="w-80 shrink-0 overflow-y-auto rounded-xl border"
+      style={{
+        background: "rgba(255, 255, 255, 0.05)",
+        backdropFilter: "blur(12px)",
+        WebkitBackdropFilter: "blur(12px)",
+        borderColor: "rgba(255, 255, 255, 0.1)",
+      }}
+    >
       {/* Header */}
-      <div className="border-b border-gray-200 p-4">
-        <h2 className="text-lg font-semibold text-gray-900">{progress.project}</h2>
-        <p className="mt-1 text-xs text-gray-500">{progress.description}</p>
+      <div
+        className="p-4"
+        style={{ borderBottom: "1px solid rgba(255, 255, 255, 0.1)" }}
+      >
+        <div className="flex items-center gap-2">
+          <div
+            style={{
+              width: "2px",
+              height: "1.25rem",
+              background: "var(--color-accent)",
+              borderRadius: "1px",
+            }}
+          />
+          <h2
+            data-testid="progress-title"
+            className="text-lg"
+            style={{
+              fontFamily: "var(--font-sans)",
+              fontWeight: 600,
+              color: "var(--color-text-primary)",
+            }}
+          >
+            {progress.project}
+          </h2>
+        </div>
+        <p
+          className="mt-1 text-xs"
+          style={{ color: "var(--color-text-secondary)", marginLeft: "10px" }}
+        >
+          {progress.description}
+        </p>
       </div>
 
       {/* Progress bar */}
-      <div className="border-b border-gray-200 px-4 py-3">
+      <div
+        className="px-4 py-3"
+        style={{ borderBottom: "1px solid rgba(255, 255, 255, 0.1)" }}
+      >
         <div className="flex items-center justify-between text-sm">
-          <span className="font-medium text-gray-700">总体进度</span>
-          <span className="text-gray-500">
+          <span style={{ fontWeight: 500, color: "var(--color-text-primary)" }}>
+            总体进度
+          </span>
+          <span style={{ color: "var(--color-text-secondary)" }}>
             {progress.completed}/{progress.total} 完成
           </span>
         </div>
-        <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-gray-200">
+        <div
+          className="mt-2 h-2 w-full overflow-hidden rounded-full"
+          style={{ background: "rgba(255, 255, 255, 0.1)" }}
+        >
           <div
-            className="h-full rounded-full bg-green-500 transition-all duration-500"
-            style={{ width: `${pct}%` }}
+            data-testid="progress-bar"
+            className="h-full rounded-full transition-all duration-500"
+            style={{
+              width: `${pct}%`,
+              background: "linear-gradient(90deg, var(--color-accent), var(--color-success))",
+              boxShadow: "0 0 8px var(--color-accent)",
+            }}
           />
         </div>
       </div>
 
       {/* Story cards */}
       <div className="space-y-2 p-4">
-        {progress.stories.map((story) => (
-          <div
-            key={story.id}
-            className={`rounded-lg border border-gray-100 bg-gray-50 px-3 py-2.5${
-              recentlyCompleted.has(story.id) ? " animate-pulse" : ""
-            }`}
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <span className="text-xs font-mono text-gray-400">{story.id}</span>
-                <p className="mt-0.5 text-sm text-gray-800">{story.title}</p>
+        {progress.stories.map((story) => {
+          const isRecentlyDone = recentlyCompleted.has(story.id);
+          return (
+            <div
+              key={story.id}
+              className="rounded-lg px-3 py-2.5"
+              style={{
+                background: "rgba(255, 255, 255, 0.03)",
+                border: "1px solid rgba(255, 255, 255, 0.08)",
+                ...(isRecentlyDone
+                  ? { animation: "pulse-glow 1.5s ease-out" }
+                  : {}),
+              }}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2 min-w-0">
+                  {/* Status dot */}
+                  <span
+                    className="mt-1.5 shrink-0 block rounded-full"
+                    style={{
+                      width: "8px",
+                      height: "8px",
+                      ...(story.passes
+                        ? {
+                            background: "var(--color-success)",
+                          }
+                        : {
+                            background: "var(--color-text-muted)",
+                          }),
+                    }}
+                  />
+                  <div className="min-w-0">
+                    <span
+                      className="text-xs"
+                      style={{
+                        fontFamily: "var(--font-mono)",
+                        color: "var(--color-text-muted)",
+                      }}
+                    >
+                      {story.id}
+                    </span>
+                    <p
+                      className="mt-0.5 text-sm"
+                      style={{ color: "var(--color-text-primary)" }}
+                    >
+                      {story.title}
+                    </p>
+                  </div>
+                </div>
+                <span
+                  className="shrink-0 rounded-full px-2 py-0.5 text-xs font-medium"
+                  style={
+                    story.passes
+                      ? {
+                          background: "rgba(16, 185, 129, 0.15)",
+                          color: "var(--color-success)",
+                        }
+                      : {
+                          background: "rgba(255, 255, 255, 0.08)",
+                          color: "var(--color-text-muted)",
+                        }
+                  }
+                >
+                  {story.passes ? "完成" : "待处理"}
+                </span>
               </div>
-              <span
-                className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
-                  story.passes
-                    ? "bg-green-100 text-green-700"
-                    : "bg-gray-200 text-gray-500"
-                }`}
-              >
-                {story.passes ? "完成" : "待处理"}
-              </span>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
