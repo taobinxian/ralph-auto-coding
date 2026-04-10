@@ -9,6 +9,9 @@
 - 组件拆分模式：独立 UI 区块放 `app/components/` 目录，如 ProgressPanel.tsx
 - Ralph API 路由统一在 `app/api/ralph/` 目录下（start/stop/status）
 - 路径校验使用 `node:fs/promises` 的 `stat`，CLI 检测使用 `child_process.execFile` + `which`
+- 自定义服务器 `server.ts` 使用 `tsx` 运行，同时承载 Next.js HTTP 和 WebSocket（端口共存）
+- WebSocket 使用 `noServer` 模式 + `server.on("upgrade")` 挂载，端点 `/api/ralph/ws?taskId=xxx`
+- ProcessManager 维护每个任务的 subscribers（Set<WebSocket>）和 outputBuffer（环形缓冲区 1000 行）
 - `app/page.tsx` 是 "use client" 组件，包含所有主页状态管理
 - ValidationResponse 接口在 page.tsx 和 route.ts 中需保持同步
 ---
@@ -97,4 +100,21 @@
   - 进度面板作为独立组件 ProgressPanel，接收 projectPath prop，内部自行管理轮询
   - progress API 通过 query param path 指定项目路径，与 validate-path 的 body param 不同
   - 组件拆分后 page.tsx 更清晰，后续 terminal 输出组件也应独立
+---
+
+## 2026-04-10 - US-007
+- 创建 server.ts 自定义服务器，整合 Next.js HTTP 路由和 WebSocket 在同一端口（3000）
+- WebSocket 端点 /api/ralph/ws，通过 query param taskId 指定任务
+- 扩展 ProcessManager：监听子进程 stdout/stderr data 事件，维护订阅者列表并广播
+- 新连接建立时先发送 replay 消息（缓冲区历史输出），再切换为实时流
+- 子进程结束时向所有订阅者发送 exit 消息
+- 更新 package.json 的 dev/start 脚本使用 tsx server.ts
+- 安装 tsx 作为开发依赖
+- Typecheck 和 build 均通过
+- Files changed: server.ts, lib/process-manager.ts, package.json, package-lock.json
+- **Learnings for future iterations:**
+  - WebSocket 使用 `noServer` 模式避免创建额外端口，通过 HTTP server 的 upgrade 事件手动处理
+  - ProcessManager 的 subscribe/unsubscribe 方法供 WebSocket 连接管理使用
+  - outputBuffer（环形缓冲区 1000 行）在任务结束后保留，供页面刷新重连使用
+  - WsMessage 类型已从 process-manager.ts 导出，前端 US-008 可复用
 ---

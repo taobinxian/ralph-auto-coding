@@ -1,5 +1,6 @@
 import { spawn, ChildProcess } from "node:child_process";
 import { v4 as uuidv4 } from "uuid";
+import type { WebSocket } from "ws";
 
 export interface TaskInfo {
   taskId: string;
@@ -9,9 +10,21 @@ export interface TaskInfo {
   status: "running" | "stopped" | "completed";
 }
 
+export interface WsMessage {
+  type: "stdout" | "stderr" | "exit" | "replay";
+  data?: string;
+  timestamp: number;
+  code?: number;
+  lines?: string[];
+}
+
 interface InternalTask extends TaskInfo {
   process: ChildProcess;
+  subscribers: Set<WebSocket>;
+  outputBuffer: string[];
 }
+
+const MAX_BUFFER_LINES = 1000;
 
 class ProcessManager {
   private tasks = new Map<string, InternalTask>();
@@ -37,17 +50,33 @@ class ProcessManager {
       startTime: Date.now(),
       status: "running",
       process: child,
+      subscribers: new Set(),
+      outputBuffer: [],
     };
 
     this.tasks.set(taskId, task);
 
+    // Listen to stdout and broadcast to subscribers
+    child.stdout?.on("data", (data: Buffer) => {
+      const text = data.toString();
+      this.appendToBuffer(task, text);
+      this.broadcast(task, { type: "stdout", data: text, timestamp: Date.now() });
+    });
+
+    // Listen to stderr and broadcast to subscribers
+    child.stderr?.on("data", (data: Buffer) => {
+      const text = data.toString();
+      this.appendToBuffer(task, text);
+      this.broadcast(task, { type: "stderr", data: text, timestamp: Date.now() });
+    });
+
     child.on("close", (code) => {
       const t = this.tasks.get(taskId);
       if (t) {
-        // If status is already "stopped", keep it; otherwise mark completed
         if (t.status === "running") {
-          t.status = code === 0 ? "completed" : "completed";
+          t.status = "completed";
         }
+        this.broadcast(t, { type: "exit", code: code ?? 1, timestamp: Date.now() });
       }
     });
 
@@ -59,6 +88,53 @@ class ProcessManager {
     });
 
     return taskId;
+  }
+
+  private appendToBuffer(task: InternalTask, text: string): void {
+    const lines = text.split("\n");
+    for (const line of lines) {
+      task.outputBuffer.push(line);
+    }
+    // Trim to max buffer size
+    if (task.outputBuffer.length > MAX_BUFFER_LINES) {
+      task.outputBuffer = task.outputBuffer.slice(-MAX_BUFFER_LINES);
+    }
+  }
+
+  private broadcast(task: InternalTask, message: WsMessage): void {
+    const data = JSON.stringify(message);
+    for (const ws of task.subscribers) {
+      if (ws.readyState === 1) { // WebSocket.OPEN
+        ws.send(data);
+      } else {
+        task.subscribers.delete(ws);
+      }
+    }
+  }
+
+  subscribe(taskId: string, ws: WebSocket): boolean {
+    const task = this.tasks.get(taskId);
+    if (!task) return false;
+
+    // Send replay of buffered output
+    if (task.outputBuffer.length > 0) {
+      const replayMsg: WsMessage = {
+        type: "replay",
+        lines: task.outputBuffer,
+        timestamp: Date.now(),
+      };
+      ws.send(JSON.stringify(replayMsg));
+    }
+
+    task.subscribers.add(ws);
+    return true;
+  }
+
+  unsubscribe(taskId: string, ws: WebSocket): void {
+    const task = this.tasks.get(taskId);
+    if (task) {
+      task.subscribers.delete(ws);
+    }
   }
 
   stop(taskId: string): boolean {
