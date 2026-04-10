@@ -119,7 +119,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 6,
-      "passes": false,
+      "passes": true,
       "notes": "项目目录名可从当前 projectPath 中用 path.basename() 提取（前端用字符串分割）。"
     },
     {

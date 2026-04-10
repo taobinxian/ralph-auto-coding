@@ -17,6 +17,7 @@ Started: 2026年 4月10日 星期五 18时30分12秒 CST
 - ChatPanel 组件通过 WebSocket 接收 `ClaudeWsMessage` 实时更新 assistant 消息气泡
 - page.tsx 中 `isFullyValid` 等计算变量必须在使用它们的 `useEffect` 之前定义（避免 TDZ）
 - Tab 切换使用条件渲染（`activeTab === "terminal" ? <TerminalOutput> : <ChatPanel>`），外层用 flex column 布局
+- 跨组件触发 ChatPanel 发送消息使用 `pendingMessage` prop + `onPendingMessageConsumed` 回调模式
 ---
 
 ## 2026-04-10 - US-001
@@ -81,5 +82,18 @@ Started: 2026年 4月10日 星期五 18时30分12秒 CST
   - ChatPanel 中 assistant 消息使用 `prose prose-invert prose-sm` Tailwind typography 类渲染 Markdown
   - `useEffect` 的依赖数组中引用的变量必须在 useEffect 调用之前定义（const 不像 var 有提升）
   - 自动创建 Claude 会话用 `useRef` 记录已创建的路径，避免重复创建
+  - 需要手动浏览器验证 UI 效果
+---
+
+## 2026-04-10 - US-006
+- 创建了 `src/components/PrdForm.tsx` PRD 生成表单 Modal 组件
+- 在 `src/app/page.tsx` 控制区域添加「生成 PRD」按钮（紫色，需 Claude 会话就绪才可点击）
+- 点击生成后：关闭弹窗、切换到 Claude 对话 Tab、通过 `pendingMessage` 机制向 ChatPanel 发送预构建 prompt
+- 扩展了 ChatPanel 支持 `pendingMessage` / `onPendingMessageConsumed` props，用于外部触发消息发送
+- Files changed: `src/components/PrdForm.tsx` (new), `src/app/page.tsx` (modified), `src/components/ChatPanel.tsx` (modified)
+- **Learnings for future iterations:**
+  - 跨组件消息传递使用 `pendingMessage` prop + `useEffect` 消费模式，避免 ref 暴露内部状态
+  - `pendingConsumedRef` 防止同一条 pendingMessage 被重复发送
+  - 项目目录名可用 `path.split("/").filter(Boolean).pop()` 从路径提取
   - 需要手动浏览器验证 UI 效果
 ---
