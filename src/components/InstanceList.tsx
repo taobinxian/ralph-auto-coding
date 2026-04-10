@@ -9,23 +9,17 @@ interface InstanceListProps {
   onSelect: (instanceId: string) => void;
 }
 
-const statusColors: Record<RalphInstance["status"], string> = {
-  running: "bg-green-500",
-  completed: "bg-blue-500",
-  stopped: "bg-gray-500",
-};
-
 export default function InstanceList({ instances, selectedId, onSelect }: InstanceListProps) {
   if (instances.length === 0) {
     return (
-      <div className="mb-6 text-sm text-gray-400">
+      <div className="mb-6 text-sm" style={{ color: "var(--color-text-muted)" }}>
         暂无运行中的 Ralph 实例
       </div>
     );
   }
 
   return (
-    <div className="mb-6 flex gap-3 overflow-x-auto pb-2">
+    <div className="mb-6 flex gap-3 overflow-x-auto pb-2" data-testid="instance-list">
       {instances.map((instance) => {
         const projectName = instance.projectPath.split("/").pop() || instance.projectPath;
         const isSelected = instance.instanceId === selectedId;
@@ -35,35 +29,70 @@ export default function InstanceList({ instances, selectedId, onSelect }: Instan
           <button
             key={instance.instanceId}
             onClick={() => onSelect(instance.instanceId)}
-            className={`flex-shrink-0 rounded-lg bg-[#2d2d2d] p-3 text-left transition-all hover:bg-[#353535] ${
-              isSelected ? "ring-2 ring-blue-500" : ""
-            }`}
-            style={{ minWidth: "180px" }}
+            data-testid="instance-card"
+            data-selected={isSelected}
+            className="flex-shrink-0 rounded-xl border p-3 text-left backdrop-blur-md"
+            style={{
+              minWidth: "180px",
+              backgroundColor: "rgba(255, 255, 255, 0.05)",
+              borderColor: isSelected ? "var(--color-accent)" : "rgba(255, 255, 255, 0.1)",
+              boxShadow: isSelected ? "0 0 12px rgba(59,130,246,0.25)" : "none",
+              transition: "all 0.2s ease",
+            }}
+            onMouseEnter={(e) => {
+              if (!isSelected) {
+                e.currentTarget.style.transform = "translateY(-2px)";
+              } else {
+                e.currentTarget.style.transform = "translateY(-2px)";
+              }
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.transform = "translateY(0)";
+            }}
           >
             {/* Project name + status dot */}
             <div className="mb-2 flex items-center gap-2">
-              <span className={`h-2.5 w-2.5 flex-shrink-0 rounded-full ${statusColors[instance.status]}`} />
-              <span className="truncate text-sm font-medium text-white">{projectName}</span>
+              <span
+                className="h-2.5 w-2.5 flex-shrink-0 rounded-full"
+                data-testid="status-dot"
+                style={{
+                  backgroundColor:
+                    instance.status === "running"
+                      ? "var(--color-success)"
+                      : instance.status === "completed"
+                        ? "var(--color-accent)"
+                        : "var(--color-text-muted)",
+                  animation: instance.status === "running" ? "pulse-dot 2s ease-in-out infinite" : "none",
+                }}
+              />
+              <span className="truncate text-sm font-medium" style={{ color: "var(--color-text-primary)" }}>
+                {projectName}
+              </span>
             </div>
 
             {/* Progress */}
             <div className="mb-2">
               {progress ? (
                 <div>
-                  <span className="text-xs text-gray-300">
+                  <span className="text-xs" style={{ color: "var(--color-text-secondary)" }}>
                     {progress.completedStories}/{progress.totalStories}
                   </span>
-                  <div className="mt-1 h-1.5 w-full rounded-full bg-gray-600">
+                  <div
+                    className="mt-1 h-1.5 w-full rounded-full"
+                    style={{ backgroundColor: "rgba(255, 255, 255, 0.1)" }}
+                  >
                     <div
-                      className="h-1.5 rounded-full bg-blue-500 transition-all"
+                      className="h-1.5 rounded-full transition-all"
                       style={{
                         width: `${progress.totalStories > 0 ? (progress.completedStories / progress.totalStories) * 100 : 0}%`,
+                        background: "linear-gradient(90deg, var(--color-accent), var(--color-success))",
+                        boxShadow: "0 0 6px var(--color-accent)",
                       }}
                     />
                   </div>
                 </div>
               ) : (
-                <span className="text-xs text-gray-500">无 PRD</span>
+                <span className="text-xs" style={{ color: "var(--color-text-muted)" }}>无 PRD</span>
               )}
             </div>
 
@@ -78,7 +107,7 @@ export default function InstanceList({ instances, selectedId, onSelect }: Instan
               >
                 {instance.source === "dashboard" ? "Dashboard" : "External"}
               </span>
-              <span className="text-[10px] text-gray-500">
+              <span className="text-[10px]" style={{ color: "var(--color-text-muted)" }}>
                 {formatRelativeTime(instance.startTime)}
               </span>
             </div>
