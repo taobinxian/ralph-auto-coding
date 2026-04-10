@@ -554,32 +554,55 @@ export default function Home() {
           )}
           <div className="flex min-h-0 flex-1 flex-col">
             {/* Tab switcher */}
-            <div className="mb-2 flex gap-1">
+            <div className="mb-2 flex gap-4" data-testid="tab-switcher">
               <button
                 onClick={() => setActiveTab("terminal")}
-                className={`rounded-t-lg px-4 py-1.5 text-sm font-medium transition-colors ${
-                  activeTab === "terminal"
-                    ? "bg-[#252525] text-white"
-                    : "bg-gray-200 text-gray-600 hover:bg-gray-300"
-                }`}
+                className="px-4 py-1.5 text-sm font-medium border-b-2 transition-all duration-200"
+                style={{
+                  borderBottomColor: activeTab === "terminal" ? "var(--color-accent)" : "transparent",
+                  color: activeTab === "terminal" ? "var(--color-text-primary)" : "var(--color-text-muted)",
+                }}
+                onMouseEnter={(e) => {
+                  if (activeTab !== "terminal") {
+                    e.currentTarget.style.borderBottomColor = "var(--color-text-muted)";
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (activeTab !== "terminal") {
+                    e.currentTarget.style.borderBottomColor = "transparent";
+                  }
+                }}
+                data-testid="tab-terminal"
               >
                 终端输出
               </button>
               <button
                 onClick={() => setActiveTab("chat")}
-                className={`rounded-t-lg px-4 py-1.5 text-sm font-medium transition-colors ${
-                  activeTab === "chat"
-                    ? "bg-[#252525] text-white"
-                    : "bg-gray-200 text-gray-600 hover:bg-gray-300"
-                }`}
+                className="px-4 py-1.5 text-sm font-medium border-b-2 transition-all duration-200"
+                style={{
+                  borderBottomColor: activeTab === "chat" ? "var(--color-accent)" : "transparent",
+                  color: activeTab === "chat" ? "var(--color-text-primary)" : "var(--color-text-muted)",
+                }}
+                onMouseEnter={(e) => {
+                  if (activeTab !== "chat") {
+                    e.currentTarget.style.borderBottomColor = "var(--color-text-muted)";
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (activeTab !== "chat") {
+                    e.currentTarget.style.borderBottomColor = "transparent";
+                  }
+                }}
+                data-testid="tab-chat"
               >
                 Claude 对话
               </button>
             </div>
+            <div className="flex-1 min-h-0 rounded-xl border border-white/10 shadow-inner shadow-black/20 overflow-hidden" data-testid="content-container">
             {activeTab === "terminal" ? (
               selectedInstance?.source === "external" ? (
-                <div className="flex flex-1 items-center justify-center rounded-lg bg-[#1e1e1e] border border-[#333]">
-                  <p className="text-gray-500 text-sm">外部启动的 Ralph 实例，不支持查看终端输出</p>
+                <div className="flex flex-1 items-center justify-center h-full bg-[#1e1e1e]">
+                  <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>外部启动的 Ralph 实例，不支持查看终端输出</p>
                 </div>
               ) : (
                 <TerminalOutput taskId={terminalTaskId} />
@@ -596,12 +619,13 @@ export default function Home() {
                 }}
               />
             )}
+            </div>
           </div>
         </div>
       ) : (
         !isFullyValid && selectedInstanceId === null && instances.length > 0 && (
           <div className="flex items-center justify-center py-16">
-            <p className="text-gray-400 text-sm">请从上方列表选择一个实例，或启动新任务</p>
+            <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>请从上方列表选择一个实例，或启动新任务</p>
           </div>
         )
       )}
