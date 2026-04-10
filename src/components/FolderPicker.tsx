@@ -71,16 +71,16 @@ export default function FolderPicker({ open, onClose, onSelect, initialPath }: F
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-      <div className="w-full max-w-xl rounded-xl bg-white shadow-2xl flex flex-col" style={{ maxHeight: "70vh" }}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" data-testid="folder-picker-overlay">
+      <div className="w-full max-w-xl rounded-2xl shadow-2xl flex flex-col bg-slate-900/90 backdrop-blur-xl border border-white/10" style={{ maxHeight: "70vh" }}>
         {/* Header */}
-        <div className="px-5 pt-5 pb-3 border-b border-gray-200">
-          <h2 className="text-lg font-semibold text-gray-900 mb-3">选择项目文件夹</h2>
+        <div className="px-5 pt-5 pb-3 border-b border-white/10">
+          <h2 className="text-lg font-semibold mb-3" style={{ color: "var(--color-text-primary)" }}>选择项目文件夹</h2>
           {/* Breadcrumb */}
-          <div className="flex items-center gap-1 text-sm text-gray-500 overflow-x-auto">
+          <div className="flex items-center gap-1 text-sm overflow-x-auto" style={{ color: "var(--color-text-muted)" }}>
             <button
               onClick={() => navigateTo("/")}
-              className="hover:text-blue-600 shrink-0 font-medium"
+              className="hover:text-blue-400 shrink-0 font-medium"
             >
               /
             </button>
@@ -88,10 +88,11 @@ export default function FolderPicker({ open, onClose, onSelect, initialPath }: F
               const segPath = "/" + breadcrumbs.slice(0, index + 1).join("/");
               return (
                 <span key={segPath} className="flex items-center gap-1 shrink-0">
-                  <span className="text-gray-300">/</span>
+                  <span style={{ color: "var(--color-text-muted)" }}>/</span>
                   <button
                     onClick={() => navigateTo(segPath)}
-                    className={`hover:text-blue-600 ${index === breadcrumbs.length - 1 ? "text-gray-900 font-medium" : ""}`}
+                    className={`hover:text-blue-400 ${index === breadcrumbs.length - 1 ? "font-medium" : ""}`}
+                    style={index === breadcrumbs.length - 1 ? { color: "var(--color-text-primary)" } : undefined}
                   >
                     {segment}
                   </button>
@@ -104,7 +105,7 @@ export default function FolderPicker({ open, onClose, onSelect, initialPath }: F
         {/* File tree */}
         <div className="flex-1 overflow-y-auto px-2 py-2">
           {loading && (
-            <div className="flex items-center justify-center py-8 text-sm text-gray-400">
+            <div className="flex items-center justify-center py-8 text-sm" style={{ color: "var(--color-text-muted)" }}>
               <svg className="h-5 w-5 animate-spin text-blue-500 mr-2" fill="none" viewBox="0 0 24 24">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
@@ -113,10 +114,10 @@ export default function FolderPicker({ open, onClose, onSelect, initialPath }: F
             </div>
           )}
           {error && (
-            <div className="py-4 px-3 text-sm text-red-500">{error}</div>
+            <div className="py-4 px-3 text-sm" style={{ color: "var(--color-danger)" }}>{error}</div>
           )}
           {!loading && !error && items.length === 0 && (
-            <div className="py-8 text-center text-sm text-gray-400">此目录下没有子文件夹</div>
+            <div className="py-8 text-center text-sm" style={{ color: "var(--color-text-muted)" }}>此目录下没有子文件夹</div>
           )}
           {!loading && !error && items.length > 0 && (
             <TreeList
@@ -132,10 +133,10 @@ export default function FolderPicker({ open, onClose, onSelect, initialPath }: F
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-4 border-t border-gray-200 flex items-center justify-between">
-          <div className="text-sm text-gray-500 truncate max-w-xs">
+        <div className="px-5 py-4 border-t border-white/10 flex items-center justify-between">
+          <div className="text-sm truncate max-w-xs" style={{ color: "var(--color-text-muted)" }}>
             {selectedPath ? (
-              <span>已选择: <span className="font-mono text-gray-700">{selectedPath}</span></span>
+              <span>已选择: <span className="font-mono" style={{ color: "var(--color-text-secondary)" }}>{selectedPath}</span></span>
             ) : (
               <span>点击文件夹名称选择，双击进入</span>
             )}
@@ -143,7 +144,9 @@ export default function FolderPicker({ open, onClose, onSelect, initialPath }: F
           <div className="flex gap-3">
             <button
               onClick={onClose}
-              className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              className="rounded-lg border px-4 py-2 text-sm font-medium bg-white/10 border-white/20 hover:bg-white/15 transition-colors"
+              style={{ color: "var(--color-text-secondary)" }}
+              data-testid="folder-picker-cancel"
             >
               取消
             </button>
@@ -154,7 +157,8 @@ export default function FolderPicker({ open, onClose, onSelect, initialPath }: F
                 onClose();
               }}
               disabled={!selectedPath && currentPath === "/"}
-              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="rounded-lg px-4 py-2 text-sm font-medium text-white disabled:opacity-50 disabled:cursor-not-allowed transition-all hover:brightness-110"
+              style={{ background: "linear-gradient(135deg, var(--color-accent), #2563eb)" }}
             >
               选择
             </button>
@@ -222,10 +226,10 @@ function TreeList({
           <div
             className={`flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer text-sm ${
               selectedPath === node.path
-                ? "bg-blue-50 text-blue-700"
-                : "text-gray-700 hover:bg-gray-100"
+                ? "bg-white/10"
+                : "hover:bg-white/5"
             }`}
-            style={{ paddingLeft: `${depth * 16 + 8}px` }}
+            style={{ color: selectedPath === node.path ? "var(--color-accent)" : "var(--color-text-secondary)", paddingLeft: `${depth * 16 + 8}px` }}
             onClick={() => onSelectPath(node.path)}
             onDoubleClick={() => onNavigate(node.path)}
           >
@@ -235,7 +239,8 @@ function TreeList({
                 e.stopPropagation();
                 handleToggle(node);
               }}
-              className="w-4 h-4 flex items-center justify-center text-gray-400 hover:text-gray-600 shrink-0"
+              className="w-4 h-4 flex items-center justify-center shrink-0"
+              style={{ color: "var(--color-text-muted)" }}
             >
               <svg
                 className={`h-3 w-3 transition-transform ${node.expanded ? "rotate-90" : ""}`}
@@ -283,8 +288,8 @@ function TreeList({
           )}
           {node.expanded && node.loaded && (!node.children || node.children.length === 0) && (
             <div
-              className="text-xs text-gray-400 py-1"
-              style={{ paddingLeft: `${(depth + 1) * 16 + 8}px` }}
+              className="text-xs py-1"
+              style={{ color: "var(--color-text-muted)", paddingLeft: `${(depth + 1) * 16 + 8}px` }}
             >
               (空)
             </div>

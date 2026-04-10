@@ -349,6 +349,15 @@ export default function Home() {
             validate(inst.projectPath);
           }
         }}
+        onKill={async (inst) => {
+          if (!confirm(`确定终止 ${inst.projectPath.split("/").pop()} 实例？`)) return;
+          if (inst.source === "dashboard") {
+            await fetch("/api/ralph/stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ taskId: inst.instanceId }) });
+          } else if (inst.pid) {
+            await fetch("/api/ralph/kill", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pid: inst.pid }) });
+          }
+          fetchInstances();
+        }}
       />
 
       {/* Path Input Section */}
@@ -647,33 +656,36 @@ export default function Home() {
 
       {/* Archive Confirmation Modal */}
       {archiveModal.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="mx-4 w-full max-w-md rounded-xl bg-white p-6 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" data-testid="archive-modal-overlay">
+          <div className="mx-4 w-full max-w-md rounded-2xl p-6 shadow-2xl bg-slate-900/90 backdrop-blur-xl border border-white/10">
             {archiveModal.type === "needsArchive" ? (
               <>
-                <h3 className="text-lg font-semibold text-gray-900 mb-2">归档确认</h3>
-                <p className="text-sm text-gray-600 mb-4">
-                  检测到上次运行（分支: <span className="font-mono text-gray-800">{archiveModal.lastBranch}</span>）的进度记录，
-                  当前分支为 <span className="font-mono text-gray-800">{archiveModal.currentBranch}</span>。
+                <h3 className="text-lg font-semibold mb-2" style={{ color: "var(--color-text-primary)" }}>归档确认</h3>
+                <p className="text-sm mb-4" style={{ color: "var(--color-text-secondary)" }}>
+                  检测到上次运行（分支: <span className="font-mono" style={{ color: "var(--color-text-primary)" }}>{archiveModal.lastBranch}</span>）的进度记录，
+                  当前分支为 <span className="font-mono" style={{ color: "var(--color-text-primary)" }}>{archiveModal.currentBranch}</span>。
                   是否归档后再启动？
                 </p>
                 <div className="flex justify-end gap-3">
                   <button
                     onClick={handleArchiveCancel}
-                    className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                    className="rounded-lg border px-4 py-2 text-sm font-medium bg-white/10 border-white/20 hover:bg-white/15 transition-colors"
+                    style={{ color: "var(--color-text-secondary)" }}
                   >
                     取消
                   </button>
                   <button
                     onClick={handleDirectStart}
-                    className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                    className="rounded-lg border px-4 py-2 text-sm font-medium bg-white/10 border-white/20 hover:bg-white/15 transition-colors"
+                    style={{ color: "var(--color-text-secondary)" }}
                   >
                     直接启动
                   </button>
                   <button
                     onClick={handleArchiveAndStart}
                     disabled={archiving}
-                    className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                    className="rounded-lg px-4 py-2 text-sm font-medium text-white disabled:opacity-50 transition-all hover:brightness-110"
+                    style={{ background: "linear-gradient(135deg, var(--color-accent), #2563eb)" }}
                   >
                     {archiving ? "归档中..." : "归档并启动"}
                   </button>
@@ -681,20 +693,22 @@ export default function Home() {
               </>
             ) : (
               <>
-                <h3 className="text-lg font-semibold text-gray-900 mb-2">继续运行</h3>
-                <p className="text-sm text-gray-600 mb-4">
-                  将继续上次的运行进度（分支: <span className="font-mono text-gray-800">{archiveModal.currentBranch}</span>）。
+                <h3 className="text-lg font-semibold mb-2" style={{ color: "var(--color-text-primary)" }}>继续运行</h3>
+                <p className="text-sm mb-4" style={{ color: "var(--color-text-secondary)" }}>
+                  将继续上次的运行进度（分支: <span className="font-mono" style={{ color: "var(--color-text-primary)" }}>{archiveModal.currentBranch}</span>）。
                 </p>
                 <div className="flex justify-end gap-3">
                   <button
                     onClick={handleArchiveCancel}
-                    className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                    className="rounded-lg border px-4 py-2 text-sm font-medium bg-white/10 border-white/20 hover:bg-white/15 transition-colors"
+                    style={{ color: "var(--color-text-secondary)" }}
                   >
                     取消
                   </button>
                   <button
                     onClick={handleDirectStart}
-                    className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700"
+                    className="rounded-lg px-4 py-2 text-sm font-medium text-white transition-all hover:brightness-110"
+                    style={{ background: "linear-gradient(135deg, #10b981, #059669)" }}
                   >
                     继续启动
                   </button>
