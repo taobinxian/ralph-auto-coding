@@ -11,6 +11,9 @@ Started: 2026年 4月10日 星期五 20时13分54秒 CST
 - chat/ 子组件目录：src/components/chat/，存放 ThinkingBlock、ToolCallBlock、ToolResultBlock、DiffView 等
 - ChatPanel 流式渲染：chatBlocksRef（高频更新）+ chatBlocks state（触发渲染），claude-done 时快照到 message.blocks
 - ToolResultBlock 无 isComplete 属性，区别于 ThinkingBlock/TextBlock/ToolUseBlock
+- ProcessManager 使用 RalphRunner 实例替代 ralph.sh spawn，回调通过 broadcastEvent 转发为 WsMessage
+- WsMessage type 扩展：stream-event | iteration-start | iteration-end | progress-update，附加 event/iteration/storyId/storyTitle/success/progress 可选字段
+- outputBuffer 存储序列化的 WsMessage JSON 字符串（非原始文本），供重连回放
 ---
 
 ## 2026-04-10 - US-001
@@ -171,4 +174,15 @@ Started: 2026年 4月10日 星期五 20时13分54秒 CST
   - 回调接口：onIterationStart、onStreamEvent、onIterationEnd、onComplete、onProgressUpdate
   - stop() 通过设置 stopped 标志 + kill 子进程组实现
   - handleStreamLine 将 stream_event 的 event 字段通过 onStreamEvent 转发，result 事件也转发（附加 type: ralph_result）
+---
+
+## 2026-04-10 - US-016
+- What was implemented: ProcessManager 集成 RalphRunner，替代 ralph.sh spawn 逻辑
+- Files changed: src/lib/process-manager.ts (重写), src/types/index.ts (扩展 WsMessage 类型)
+- **Learnings for future iterations:**
+  - InternalTask.runner 替代了 InternalTask.process（ChildProcess），stop() 调用 runner.stop()
+  - RalphRunner 回调通过 broadcastEvent 统一处理：序列化到 outputBuffer + broadcast 到 subscribers
+  - stream-event 格式与 Claude 对话 WebSocket 一致，前端 stream-parser 可无差别处理
+  - runner.start() 是 async 方法，通过 .catch() 处理异常并广播 exit 事件
+  - POST /api/ralph/start 和 stop 路由接口不变，无需修改
 ---

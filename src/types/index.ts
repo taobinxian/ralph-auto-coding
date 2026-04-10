@@ -22,11 +22,23 @@ export interface TaskInfo {
 }
 
 export interface WsMessage {
-  type: "stdout" | "stderr" | "exit" | "replay";
+  type: "stdout" | "stderr" | "exit" | "replay" | "stream-event" | "iteration-start" | "iteration-end" | "progress-update";
   data?: string;
   timestamp: number;
   code?: number;
   lines?: string[];
+  event?: Record<string, unknown>;
+  iteration?: number;
+  storyId?: string;
+  storyTitle?: string;
+  success?: boolean;
+  progress?: {
+    project: string;
+    description: string;
+    stories: Array<{ id: string; title: string; passes: boolean }>;
+    completed: number;
+    total: number;
+  };
 }
 
 export interface ChatMessageStats {

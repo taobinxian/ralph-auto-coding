@@ -322,7 +322,7 @@
         "Typecheck passes"
       ],
       "priority": 16,
-      "passes": false,
+      "passes": true,
       "notes": "Ralph WebSocket 和 Claude 对话 WebSocket 使用相同的 stream-event 格式，前端 stream-parser.ts 的 parseStreamEvent 可以无差别处理两者。额外的 iteration-start/end 和 progress-update 是 Ralph 特有的事件类型。"
     },
     {

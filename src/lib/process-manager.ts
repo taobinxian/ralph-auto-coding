@@ -1,10 +1,10 @@
-import { spawn, ChildProcess } from "node:child_process";
 import { v4 as uuidv4 } from "uuid";
 import type { WebSocket } from "ws";
 import type { TaskInfo, WsMessage } from "@/types";
+import { RalphRunner } from "@/lib/ralph-runner";
 
 interface InternalTask extends TaskInfo {
-  process: ChildProcess;
+  runner: RalphRunner | null;
   subscribers: Set<WebSocket>;
   outputBuffer: string[];
   exitCode: number | null;
@@ -17,17 +17,6 @@ class ProcessManager {
 
   start(projectPath: string, maxIterations?: number): string {
     const taskId = uuidv4();
-    const args = ["--tool", "claude"];
-    if (maxIterations !== undefined) {
-      args.push(String(maxIterations));
-    }
-
-    const scriptPath = "scripts/ralph/ralph.sh";
-    const child = spawn("bash", [scriptPath, ...args], {
-      cwd: projectPath,
-      detached: true,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
 
     // Clear old non-running task buffers when starting a new task
     for (const [id, oldTask] of this.tasks) {
@@ -41,13 +30,61 @@ class ProcessManager {
       }
     }
 
+    const runner = new RalphRunner({
+      onIterationStart: (iteration, storyId, storyTitle) => {
+        this.broadcastEvent(task, {
+          type: "iteration-start",
+          iteration,
+          storyId,
+          storyTitle,
+          timestamp: Date.now(),
+        });
+      },
+      onStreamEvent: (event) => {
+        this.broadcastEvent(task, {
+          type: "stream-event",
+          event,
+          timestamp: Date.now(),
+        });
+      },
+      onIterationEnd: (iteration, success) => {
+        this.broadcastEvent(task, {
+          type: "iteration-end",
+          iteration,
+          success,
+          timestamp: Date.now(),
+        });
+      },
+      onComplete: (allDone) => {
+        const t = this.tasks.get(taskId);
+        if (t) {
+          t.exitCode = allDone ? 0 : 1;
+          if (t.status === "running") {
+            t.status = "completed";
+          }
+          this.broadcastEvent(t, {
+            type: "exit",
+            code: allDone ? 0 : 1,
+            timestamp: Date.now(),
+          });
+        }
+      },
+      onProgressUpdate: (progress) => {
+        this.broadcastEvent(task, {
+          type: "progress-update",
+          progress,
+          timestamp: Date.now(),
+        });
+      },
+    });
+
     const task: InternalTask = {
       taskId,
       projectPath,
-      pid: child.pid,
+      pid: undefined,
       startTime: Date.now(),
       status: "running",
-      process: child,
+      runner,
       subscribers: new Set(),
       outputBuffer: [],
       exitCode: null,
@@ -55,35 +92,17 @@ class ProcessManager {
 
     this.tasks.set(taskId, task);
 
-    // Listen to stdout and broadcast to subscribers
-    child.stdout?.on("data", (data: Buffer) => {
-      const text = data.toString();
-      this.appendToBuffer(task, text);
-      this.broadcast(task, { type: "stdout", data: text, timestamp: Date.now() });
-    });
-
-    // Listen to stderr and broadcast to subscribers
-    child.stderr?.on("data", (data: Buffer) => {
-      const text = data.toString();
-      this.appendToBuffer(task, text);
-      this.broadcast(task, { type: "stderr", data: text, timestamp: Date.now() });
-    });
-
-    child.on("close", (code) => {
-      const t = this.tasks.get(taskId);
-      if (t) {
-        t.exitCode = code ?? 1;
-        if (t.status === "running") {
-          t.status = "completed";
-        }
-        this.broadcast(t, { type: "exit", code: code ?? 1, timestamp: Date.now() });
-      }
-    });
-
-    child.on("error", () => {
+    // Start the runner asynchronously
+    runner.start(projectPath, maxIterations ?? 10).catch(() => {
       const t = this.tasks.get(taskId);
       if (t && t.status === "running") {
         t.status = "completed";
+        t.exitCode = 1;
+        this.broadcastEvent(t, {
+          type: "exit",
+          code: 1,
+          timestamp: Date.now(),
+        });
       }
     });
 
@@ -91,14 +110,17 @@ class ProcessManager {
   }
 
   private appendToBuffer(task: InternalTask, text: string): void {
-    const lines = text.split("\n");
-    for (const line of lines) {
-      task.outputBuffer.push(line);
-    }
+    task.outputBuffer.push(text);
     // Trim to max buffer size
     if (task.outputBuffer.length > MAX_BUFFER_LINES) {
       task.outputBuffer = task.outputBuffer.slice(-MAX_BUFFER_LINES);
     }
+  }
+
+  private broadcastEvent(task: InternalTask, message: WsMessage): void {
+    // Store serialized event in output buffer for replay
+    this.appendToBuffer(task, JSON.stringify(message));
+    this.broadcast(task, message);
   }
 
   private broadcast(task: InternalTask, message: WsMessage): void {
@@ -156,18 +178,8 @@ class ProcessManager {
 
     task.status = "stopped";
 
-    // Kill the entire process group using negative pid
-    if (task.pid) {
-      try {
-        process.kill(-task.pid, "SIGTERM");
-      } catch {
-        // Process may have already exited
-        try {
-          task.process.kill("SIGTERM");
-        } catch {
-          // ignore
-        }
-      }
+    if (task.runner) {
+      task.runner.stop();
     }
 
     return true;
