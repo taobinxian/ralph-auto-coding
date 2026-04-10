@@ -18,6 +18,7 @@ Started: 2026年 4月10日 星期五 18时30分12秒 CST
 - page.tsx 中 `isFullyValid` 等计算变量必须在使用它们的 `useEffect` 之前定义（避免 TDZ）
 - Tab 切换使用条件渲染（`activeTab === "terminal" ? <TerminalOutput> : <ChatPanel>`），外层用 flex column 布局
 - 跨组件触发 ChatPanel 发送消息使用 `pendingMessage` prop + `onPendingMessageConsumed` 回调模式
+- tsconfig.json 的 `paths` 已修复为 `"@/*": ["./src/*"]`，tsc --noEmit 现在 0 错误
 ---
 
 ## 2026-04-10 - US-001
@@ -159,4 +160,33 @@ Started: 2026年 4月10日 星期五 18时30分12秒 CST
   - 相对时间格式化函数：<60秒='刚刚', <60分='X分钟前', <24时='X小时前', 否则='X天前'
   - 状态颜色映射用 Record<Status, string> 常量定义，方便复用
   - 卡片用 button 元素实现可点击，比 div+onClick 更具语义化和可访问性
+---
+
+## 2026-04-10 - US-005 (instance-monitor)
+- 在 `src/app/page.tsx` 中集成 InstanceList 组件和 instances 轮询机制
+- 添加 instances state、selectedInstanceId state，每 5 秒轮询 GET /api/ralph/instances
+- 删除旧的 fetchStatus/pollRef 轮询逻辑和 recoverState useEffect，统一使用 instances 轮询替代
+- runningTask 从 instances 中 dashboard running 实例派生
+- 首次加载自动选中第一个实例，恢复 path 和触发 validate
+- InstanceList 渲染在标题之后、路径输入之前，不受 isFullyValid 门控
+- 主内容区域条件从 isFullyValid 改为 isFullyValid || selectedInstanceId !== null
+- 修复了 tsconfig.json 的 `@/*` 路径映射：从 `./*` 改为 `./src/*`，解决了长期存在的 typecheck 错误
+- Files changed: `src/app/page.tsx` (modified), `tsconfig.json` (modified)
+- **Learnings for future iterations:**
+  - tsconfig 的 paths `@/*` 应映射到 `./src/*` 而非 `./*`，否则所有 @/ 导入在 tsc --noEmit 中报错
+  - 轮询回调中使用 `initialSelectionDone` ref 确保仅首次自动选中，不重置用户手动选中
+  - fetchInstances 依赖 runningTask 和 validate，但 useEffect 只在 mount 时注册，用 eslint-disable 忽略依赖警告
+---
+
+## 2026-04-10 - US-006 (instance-monitor)
+- 在 `src/app/page.tsx` 中实现实例选中与详情切换逻辑
+- 派生 `selectedInstance`、`progressPath`、`terminalTaskId` 计算变量
+- ProgressPanel 使用 progressPath（优先选中实例的 projectPath，fallback 到手动输入的 path），空字符串时不渲染
+- TerminalOutput：dashboard 实例传 instanceId 作为 taskId，external 实例显示占位提示（深色背景容器 + 灰色文本）
+- 无选中实例且路径未校验时显示引导文本"请从上方列表选择一个实例，或启动新任务"
+- Files changed: `src/app/page.tsx` (modified)
+- **Learnings for future iterations:**
+  - selectedInstance 用 `?? null` 确保 find 返回 undefined 时统一为 null，方便后续判断
+  - external 实例的 instanceId 是 'ext-{pid}' 格式，绝对不能传给 TerminalOutput（会触发无效 WebSocket 连接）
+  - progressPath 的 fallback 链：selectedInstance.projectPath → path（手动输入），确保实例消失时优雅降级
 ---

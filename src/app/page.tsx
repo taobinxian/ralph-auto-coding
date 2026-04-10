@@ -194,6 +194,12 @@ export default function Home() {
 
   const isRunning = runningTask?.status === "running";
 
+  // Derive selected instance and computed paths for detail view
+  const selectedInstance = instances.find((i) => i.instanceId === selectedInstanceId) ?? null;
+  const progressPath = selectedInstance?.projectPath || path;
+  const terminalTaskId =
+    selectedInstance?.source === "dashboard" ? selectedInstance.instanceId : null;
+
   const allPathChecksPassed = result !== null && !result.error && result.checks.exists &&
     result.checks.isDirectory && result.checks.isGitRepo &&
     result.checks.hasRalphSh && result.checks.hasPrdJson;
@@ -401,9 +407,9 @@ export default function Home() {
       </div>
 
       {/* Main content area with progress panel + terminal/chat */}
-      {(isFullyValid || selectedInstanceId !== null) && (
+      {(isFullyValid || selectedInstanceId !== null) ? (
         <div className="flex gap-6" style={{ height: "calc(100vh - 320px)" }}>
-          <ProgressPanel projectPath={path} />
+          {progressPath && <ProgressPanel projectPath={progressPath} />}
           <div className="flex min-h-0 flex-1 flex-col">
             {/* Tab switcher */}
             <div className="mb-2 flex gap-1">
@@ -429,7 +435,13 @@ export default function Home() {
               </button>
             </div>
             {activeTab === "terminal" ? (
-              <TerminalOutput taskId={runningTask?.taskId ?? null} />
+              selectedInstance?.source === "external" ? (
+                <div className="flex flex-1 items-center justify-center rounded-lg bg-[#1e1e1e] border border-[#333]">
+                  <p className="text-gray-500 text-sm">外部启动的 Ralph 实例，不支持查看终端输出</p>
+                </div>
+              ) : (
+                <TerminalOutput taskId={terminalTaskId} />
+              )
             ) : (
               <ChatPanel
                 sessionId={claudeSessionId}
@@ -441,6 +453,12 @@ export default function Home() {
             )}
           </div>
         </div>
+      ) : (
+        !isFullyValid && selectedInstanceId === null && instances.length > 0 && (
+          <div className="flex items-center justify-center py-16">
+            <p className="text-gray-400 text-sm">请从上方列表选择一个实例，或启动新任务</p>
+          </div>
+        )
       )}
       <FolderPicker
         open={folderPickerOpen}

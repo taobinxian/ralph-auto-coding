@@ -94,7 +94,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 5,
-      "passes": false,
+      "passes": true,
       "notes": "重要变更：删除现有的 fetchStatus/pollRef 轮询逻辑（第 80-95 行、第 122-135 行），统一使用 instances 轮询替代。现有 recoverState useEffect（第 98-119 行）也可删除，因为 instances 轮询会覆盖恢复逻辑。runningTask state 可以保留但改为从 instances 中派生。InstanceList 必须放在 isFullyValid 门控之外，否则未输入路径时看不到实例列表。"
     },
     {
@@ -113,7 +113,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 6,
-      "passes": false,
+      "passes": true,
       "notes": "关键点：ProgressPanel 和 TerminalOutput 组件本身不需要修改。external 实例的 instanceId 是 'ext-{pid}' 格式，不是有效的 taskId，必须传 null 给 TerminalOutput。当 selectedInstance 在 instances 数组中找不到时（实例已消失），selectedInstance 为 null，此时 progressPath fallback 到 path（用户手动输入的路径），taskId 传 null — 这是正确的降级行为。如果 path 也为空，则不渲染 ProgressPanel。"
     }
   ]
