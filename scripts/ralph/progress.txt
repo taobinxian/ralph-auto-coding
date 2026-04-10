@@ -67,3 +67,18 @@
   - getTask() 方法返回 InternalTask（含 process 引用），后续 WebSocket story 需要用它监听 stdout/stderr
   - spawn 的 stdio 配置为 ["ignore", "pipe", "pipe"]，stdout/stderr 可被后续 WebSocket story 监听
 ---
+
+## 2026-04-10 - US-005
+- 在 page.tsx 中实现启动/停止控制 UI
+- 路径校验通过后显示迭代次数输入框（默认10）+ 绿色"启动 Ralph"按钮
+- 点击启动后调用 POST /api/ralph/start，按钮变为红色"停止 Ralph" + 蓝色脉冲"执行中..."状态
+- 点击停止后调用 POST /api/ralph/stop，按钮恢复为绿色"启动 Ralph"
+- 页面加载时调用 GET /api/ralph/status 检测运行中的任务，自动恢复 UI 状态
+- 执行中显示任务 ID 和启动时间
+- 每 3 秒轮询 status API 检测状态变化，任务完成后自动恢复可启动状态
+- Files changed: app/page.tsx
+- **Learnings for future iterations:**
+  - page.tsx 的状态越来越多（validation + task control），后续 story 可能需要考虑拆分组件
+  - TaskInfo 接口在 page.tsx 中定义，需与 lib/process-manager.ts 的 TaskInfo 保持同步
+  - 轮询逻辑使用 useEffect + setInterval，依赖 runningTask.status 控制启停
+---
