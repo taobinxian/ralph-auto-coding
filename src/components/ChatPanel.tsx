@@ -284,11 +284,12 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
     };
   }, [sidebarOpen]);
 
-  // PRD preview/save state per message index
-  const [previewOpen, setPreviewOpen] = useState<Record<number, boolean>>({});
-  const [savedMessages, setSavedMessages] = useState<Set<number>>(new Set());
-  const [savingIndex, setSavingIndex] = useState<number | null>(null);
-  const [saveError, setSaveError] = useState<Record<number, string>>({});
+  // PRD bar state (bottom fixed bar, detected on claude-done)
+  const [detectedPrd, setDetectedPrd] = useState<PrdData | null>(null);
+  const [prdPreviewOpen, setPrdPreviewOpen] = useState(false);
+  const [prdSaved, setPrdSaved] = useState(false);
+  const [prdSaving, setPrdSaving] = useState(false);
+  const [prdSaveError, setPrdSaveError] = useState<string | null>(null);
 
   // Streaming timer: start on streaming, stop when done
   useEffect(() => {
@@ -437,15 +438,21 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
           setMessages((prev) => {
             const last = prev[prev.length - 1];
             if (last && last.role === "assistant" && last.status === "streaming") {
-              return [
-                ...prev.slice(0, -1),
-                {
-                  ...last,
-                  status: "done" as const,
-                  blocks: finalBlocks.length > 0 ? finalBlocks : undefined,
-                  stats: msg.stats ?? last.stats,
-                },
-              ];
+              const doneMsg = {
+                ...last,
+                status: "done" as const,
+                blocks: finalBlocks.length > 0 ? finalBlocks : undefined,
+                stats: msg.stats ?? last.stats,
+              };
+              // Detect PRD from completed message content
+              const prd = extractPrd(doneMsg.content);
+              if (prd) {
+                setDetectedPrd(prd);
+                setPrdSaved(false);
+                setPrdPreviewOpen(false);
+                setPrdSaveError(null);
+              }
+              return [...prev.slice(0, -1), doneMsg];
             }
             return prev;
           });
@@ -595,6 +602,8 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
       setTurnCount(0);
       setElapsedSeconds(0);
       setFilesExpanded(false);
+      setDetectedPrd(null);
+      setPrdPreviewOpen(false);
       return;
     }
   };
@@ -691,10 +700,6 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
             msg.role === "assistant" &&
             msg.status === "streaming" &&
             i === messages.length - 1;
-          const prd = msg.role === "assistant" && msg.status === "done" ? extractPrd(msg.content) : null;
-          const isPreviewOpen = previewOpen[i] ?? false;
-          const isSaved = savedMessages.has(i);
-          const isSaving = savingIndex === i;
 
           // Determine whether to render blocks or fallback to markdown
           const blocksToRender = isLastAssistant
@@ -742,89 +747,6 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
                   </div>
                 )}
               </div>
-
-              {/* PRD action buttons */}
-              {prd && (
-                <div className="px-4 pb-3 space-y-2">
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => setPreviewOpen((prev) => ({ ...prev, [i]: !prev[i] }))}
-                      className="rounded-md border border-gray-600 px-3 py-1.5 text-xs font-medium text-gray-300 hover:bg-gray-700 transition-colors"
-                    >
-                      {isPreviewOpen ? "收起预览" : "预览 PRD"}
-                    </button>
-                    {isSaved ? (
-                      <span className="rounded-md bg-green-700 px-3 py-1.5 text-xs font-medium text-green-100 cursor-default">
-                        已保存
-                      </span>
-                    ) : (
-                      <button
-                        onClick={async () => {
-                          if (!projectPath) return;
-                          const confirmed = window.confirm(
-                            "将保存 PRD 到项目的 scripts/ralph/prd.json。如果文件已存在，将被覆盖。确认保存？"
-                          );
-                          if (!confirmed) return;
-
-                          setSavingIndex(i);
-                          setSaveError((prev) => {
-                            const next = { ...prev };
-                            delete next[i];
-                            return next;
-                          });
-
-                          try {
-                            const res = await fetch("/api/ralph/save-prd", {
-                              method: "POST",
-                              headers: { "Content-Type": "application/json" },
-                              body: JSON.stringify({ projectPath, prd }),
-                            });
-                            const data: { success: boolean; error?: string } = await res.json();
-                            if (data.success) {
-                              setSavedMessages((prev) => new Set(prev).add(i));
-                              onPrdSaved?.();
-                            } else {
-                              setSaveError((prev) => ({ ...prev, [i]: data.error || "保存失败" }));
-                            }
-                          } catch {
-                            setSaveError((prev) => ({ ...prev, [i]: "网络错误，保存失败" }));
-                          } finally {
-                            setSavingIndex(null);
-                          }
-                        }}
-                        disabled={isSaving || !projectPath}
-                        className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50 transition-colors"
-                      >
-                        {isSaving ? "保存中..." : "保存为 prd.json"}
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Save error */}
-                  {saveError[i] && (
-                    <p className="text-xs text-red-400">{saveError[i]}</p>
-                  )}
-
-                  {/* PRD Preview panel */}
-                  {isPreviewOpen && (
-                    <div className="rounded-lg border border-gray-700 bg-gray-900 p-4 text-sm text-gray-200">
-                      <div className="mb-3 space-y-1">
-                        <p><span className="text-gray-400">项目名称：</span>{prd.project}</p>
-                        <p><span className="text-gray-400">分支名：</span><code className="text-xs bg-gray-800 px-1.5 py-0.5 rounded">{prd.branchName}</code></p>
-                        {prd.description && (
-                          <p><span className="text-gray-400">描述：</span>{prd.description}</p>
-                        )}
-                      </div>
-                      <p className="mb-2 text-xs text-gray-400">用户故事 ({prd.userStories.length})</p>
-                      <div className="space-y-2">
-                        {prd.userStories.map((story) => (
-                          <PrdStoryItem key={story.id} story={story} />
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
             </div>
           );
         })}
@@ -904,6 +826,94 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
                     <span className="text-gray-400 truncate">{filePath}</span>
                   </div>
                 ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* PRD action bar */}
+      {detectedPrd && (
+        <div className="border-t border-gray-700 bg-[#1c2128] px-4 py-2 animate-in slide-in-from-bottom duration-300">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <span className="text-xs font-medium text-gray-300">{detectedPrd.project}</span>
+              <span className="text-xs text-gray-500">{detectedPrd.userStories.length} 个用户故事</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setPrdPreviewOpen(!prdPreviewOpen)}
+                className="rounded-md border border-gray-600 px-3 py-1 text-xs font-medium text-gray-300 hover:bg-gray-700 transition-colors"
+              >
+                {prdPreviewOpen ? "收起" : "预览"}
+              </button>
+              {prdSaved ? (
+                <span className="rounded-md bg-green-700 px-3 py-1 text-xs font-medium text-green-100 cursor-default">
+                  已保存
+                </span>
+              ) : (
+                <button
+                  onClick={async () => {
+                    if (!projectPath || !detectedPrd) return;
+                    const confirmed = window.confirm(
+                      "将保存 PRD 到项目的 scripts/ralph/prd.json。如果文件已存在，将被覆盖。确认保存？"
+                    );
+                    if (!confirmed) return;
+
+                    setPrdSaving(true);
+                    setPrdSaveError(null);
+
+                    try {
+                      const res = await fetch("/api/ralph/save-prd", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ projectPath, prd: detectedPrd }),
+                      });
+                      const data: { success: boolean; error?: string } = await res.json();
+                      if (data.success) {
+                        setPrdSaved(true);
+                        onPrdSaved?.();
+                      } else {
+                        setPrdSaveError(data.error || "保存失败");
+                      }
+                    } catch {
+                      setPrdSaveError("网络错误，保存失败");
+                    } finally {
+                      setPrdSaving(false);
+                    }
+                  }}
+                  disabled={prdSaving || !projectPath}
+                  className="rounded-md bg-blue-600 px-3 py-1 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50 transition-colors"
+                >
+                  {prdSaving ? "保存中..." : "保存"}
+                </button>
+              )}
+              <button
+                onClick={() => setDetectedPrd(null)}
+                className="text-gray-500 hover:text-gray-300 transition-colors text-xs"
+                title="关闭"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+          {prdSaveError && (
+            <p className="mt-1 text-xs text-red-400">{prdSaveError}</p>
+          )}
+          {prdPreviewOpen && (
+            <div className="mt-2 rounded-lg border border-gray-700 bg-gray-900 p-4 text-sm text-gray-200 max-h-80 overflow-y-auto">
+              <div className="mb-3 space-y-1">
+                <p><span className="text-gray-400">项目名称：</span>{detectedPrd.project}</p>
+                <p><span className="text-gray-400">分支名：</span><code className="text-xs bg-gray-800 px-1.5 py-0.5 rounded">{detectedPrd.branchName}</code></p>
+                {detectedPrd.description && (
+                  <p><span className="text-gray-400">描述：</span>{detectedPrd.description}</p>
+                )}
+              </div>
+              <p className="mb-2 text-xs text-gray-400">用户故事 ({detectedPrd.userStories.length})</p>
+              <div className="space-y-2">
+                {detectedPrd.userStories.map((story) => (
+                  <PrdStoryItem key={story.id} story={story} />
+                ))}
+              </div>
             </div>
           )}
         </div>
