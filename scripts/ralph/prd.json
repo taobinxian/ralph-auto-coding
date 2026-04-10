@@ -101,7 +101,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 5,
-      "passes": false,
+      "passes": true,
       "notes": "react-markdown 需要配合 remarkGfm 插件支持 GFM 表格和删除线。react-syntax-highlighter 使用 Prism 主题（如 oneDark）。注意 react-markdown 不要开启 allowDangerousHtml 以防 XSS。"
     },
     {

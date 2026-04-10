@@ -14,6 +14,9 @@ Started: 2026年 4月10日 星期五 18时30分12秒 CST
 - Claude WS 消息类型 `ClaudeWsMessage` 在 `src/types/index.ts` 中定义，格式为 `{ type: 'claude-stdout' | 'claude-done' | 'claude-error', data?, timestamp }`
 - Claude CLI 参数：`--print -p <msg> --output-format stream-json`，续会话用 `--continue --session-id <id>`
 - stream-json 输出每行是 JSON，通过 `content_block_delta` 的 `delta.text` 提取流式文本，`session_id` 从 `system` 类型消息获取
+- ChatPanel 组件通过 WebSocket 接收 `ClaudeWsMessage` 实时更新 assistant 消息气泡
+- page.tsx 中 `isFullyValid` 等计算变量必须在使用它们的 `useEffect` 之前定义（避免 TDZ）
+- Tab 切换使用条件渲染（`activeTab === "terminal" ? <TerminalOutput> : <ChatPanel>`），外层用 flex column 布局
 ---
 
 ## 2026-04-10 - US-001
@@ -65,4 +68,18 @@ Started: 2026年 4月10日 星期五 18时30分12秒 CST
   - WS 缓冲区需要限制大小（MAX_WS_BUFFER），避免内存泄漏
   - linter hook 会将 `ClaudeWsMessage` 类型从局部定义移到 `@/types` 统一管理
   - 单例模式使用 `globalThis` 确保热重载时共享同一实例
+---
+
+## 2026-04-10 - US-005
+- 安装了 react-markdown, remark-gfm, react-syntax-highlighter, @types/react-syntax-highlighter 依赖
+- 创建了 `src/components/ChatPanel.tsx` 聊天组件：气泡式布局、Markdown 渲染、代码高亮、WebSocket 流式接收、多行输入
+- 更新 `src/app/page.tsx`：添加「终端输出」/「Claude 对话」Tab 切换，路径校验通过后自动创建 Claude 会话
+- Files changed: `package.json` (modified), `package-lock.json` (modified), `src/components/ChatPanel.tsx` (new), `src/app/page.tsx` (modified)
+- **Learnings for future iterations:**
+  - `react-markdown` 需配合 `remarkGfm` 插件支持 GFM 表格/删除线
+  - `react-syntax-highlighter` 使用 `Prism` + `oneDark` 主题，从 `dist/esm/styles/prism` 导入
+  - ChatPanel 中 assistant 消息使用 `prose prose-invert prose-sm` Tailwind typography 类渲染 Markdown
+  - `useEffect` 的依赖数组中引用的变量必须在 useEffect 调用之前定义（const 不像 var 有提升）
+  - 自动创建 Claude 会话用 `useRef` 记录已创建的路径，避免重复创建
+  - 需要手动浏览器验证 UI 效果
 ---
