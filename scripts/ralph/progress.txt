@@ -97,3 +97,14 @@ Started: 2026年 4月10日 星期五 18时30分12秒 CST
   - 项目目录名可用 `path.split("/").filter(Boolean).pop()` 从路径提取
   - 需要手动浏览器验证 UI 效果
 ---
+
+## 2026-04-10 - US-007
+- 创建了 `src/app/api/ralph/save-prd/route.ts` POST 路由
+- 接收 `{ projectPath, prd }`，校验路径安全性和 PRD 必要字段（project、branchName、userStories）
+- 写入 `<projectPath>/scripts/ralph/prd.json`，返回 `{ success, overwritten }`
+- Files changed: `src/app/api/ralph/save-prd/route.ts` (new)
+- **Learnings for future iterations:**
+  - 使用 `mkdir(dirname(filePath), { recursive: true })` 确保目标目录存在，避免写入失败
+  - `access()` 用于检测文件是否已存在（判断 overwritten），比 stat 更轻量
+  - 路径安全校验模式与 validate-path、filesystem/list 一致：绝对路径 + 禁止 `..` + 阻断系统目录
+---
