@@ -76,7 +76,7 @@
         "Typecheck passes"
       ],
       "priority": 4,
-      "passes": false,
+      "passes": true,
       "notes": "ralph.sh 检测 COMPLETE 信号后会自行退出，ProcessManager 只需要监听 close 事件更新状态即可。"
     },
     {

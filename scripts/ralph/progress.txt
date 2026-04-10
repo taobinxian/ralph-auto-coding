@@ -5,6 +5,8 @@
 - Next.js 15 + App Router，页面在 `app/` 目录下
 - `npm run dev` 绑定 `0.0.0.0` 以支持局域网访问
 - API 路由放在 `app/api/<name>/route.ts`，使用 Next.js Route Handlers
+- ProcessManager 单例在 `lib/process-manager.ts`，使用 `detached: true` + `process.kill(-pid)` 管理进程组
+- Ralph API 路由统一在 `app/api/ralph/` 目录下（start/stop/status）
 - 路径校验使用 `node:fs/promises` 的 `stat`，CLI 检测使用 `child_process.execFile` + `which`
 - `app/page.tsx` 是 "use client" 组件，包含所有主页状态管理
 - ValidationResponse 接口在 page.tsx 和 route.ts 中需保持同步
@@ -48,4 +50,20 @@
   - app/page.tsx 已改为 "use client" 组件（使用 useState/useEffect），后续 story 可直接在此基础上添加状态
   - ValidationResponse 接口与 API 返回的 JSON 结构对应，后续需要保持同步
   - 默认端口 3000 可能被其他应用占用，开发时注意使用 -p 指定备用端口
+---
+
+## 2026-04-10 - US-004
+- 创建 lib/process-manager.ts 单例模块，维护 Map<taskId, TaskInfo> 管理进程
+- start() 使用 child_process.spawn + detached:true 启动 ralph.sh，返回 taskId
+- stop() 使用 process.kill(-pid) 终止整个进程组
+- getAll() 返回所有任务状态列表
+- 子进程 close 事件自动更新 status
+- 创建三个 API 路由：POST /api/ralph/start、POST /api/ralph/stop、GET /api/ralph/status
+- 路径安全校验复用了 validate-path 的模式（绝对路径 + 禁止 ..）
+- Typecheck 和 build 均通过
+- Files changed: lib/process-manager.ts, app/api/ralph/start/route.ts, app/api/ralph/stop/route.ts, app/api/ralph/status/route.ts
+- **Learnings for future iterations:**
+  - ProcessManager 使用 detached:true 创建进程组，stop 时用负 pid 杀整组
+  - getTask() 方法返回 InternalTask（含 process 引用），后续 WebSocket story 需要用它监听 stdout/stderr
+  - spawn 的 stdio 配置为 ["ignore", "pipe", "pipe"]，stdout/stderr 可被后续 WebSocket story 监听
 ---
