@@ -352,8 +352,8 @@ export default function Home() {
       />
 
       {/* Path Input Section */}
-      <div className="mb-8 max-w-2xl">
-        <label htmlFor="project-path" className="block text-sm font-medium text-gray-700 mb-2">
+      <div className="mb-8 max-w-2xl" data-testid="path-input-section">
+        <label htmlFor="project-path" className="block text-sm font-medium mb-2" style={{ color: "var(--color-text-secondary)" }}>
           项目路径
         </label>
         <div className="flex items-center gap-3">
@@ -364,7 +364,18 @@ export default function Home() {
               value={path}
               onChange={(e) => setPath(e.target.value)}
               placeholder="/path/to/your/project"
-              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 pr-10 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              className="w-full rounded-lg border px-4 py-2.5 pr-10 text-sm bg-white/5 border-white/10 text-white placeholder-white/30 focus:outline-none transition-all duration-200"
+              style={{
+                boxShadow: undefined,
+              }}
+              onFocus={(e) => {
+                e.currentTarget.style.borderColor = "var(--color-accent)";
+                e.currentTarget.style.boxShadow = "0 0 0 3px rgba(59,130,246,0.15)";
+              }}
+              onBlur={(e) => {
+                e.currentTarget.style.borderColor = "rgba(255,255,255,0.1)";
+                e.currentTarget.style.boxShadow = "none";
+              }}
             />
             {/* Status icon */}
             {validating && (
@@ -392,14 +403,16 @@ export default function Home() {
           </div>
           <button
             onClick={() => setFolderPickerOpen(true)}
-            className="rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            className="rounded-lg border border-white/20 px-4 py-2.5 text-sm font-medium bg-white/10 hover:bg-white/15 transition-colors"
+            style={{ color: "var(--color-text-secondary)" }}
           >
             浏览
           </button>
           <button
             onClick={() => validate(path)}
             disabled={!path.trim() || validating}
-            className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-lg px-5 py-2.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50 transition-all"
+            style={{ background: "linear-gradient(135deg, var(--color-accent), #2563eb)" }}
           >
             校验
           </button>
@@ -407,12 +420,12 @@ export default function Home() {
 
         {/* Error message */}
         {!validating && result && result.error && (
-          <p className="mt-2 text-sm text-red-600">{result.error}</p>
+          <p className="mt-2 text-sm" style={{ color: "var(--color-danger)" }}>{result.error}</p>
         )}
 
         {/* Claude CLI warning */}
         {!validating && claudeWarning && (
-          <p className="mt-2 text-sm text-yellow-600">
+          <p className="mt-2 text-sm" style={{ color: "var(--color-warning)" }}>
             未检测到 claude CLI，请先安装 Claude Code
           </p>
         )}
@@ -422,7 +435,7 @@ export default function Home() {
           <div className="mt-6 space-y-4">
             {!isRunning && (
               <div className="flex items-center gap-3">
-                <label htmlFor="max-iterations" className="text-sm font-medium text-gray-700">
+                <label htmlFor="max-iterations" className="text-sm font-medium" style={{ color: "var(--color-text-secondary)" }}>
                   迭代次数
                 </label>
                 <input
@@ -432,7 +445,15 @@ export default function Home() {
                   max={100}
                   value={maxIterations}
                   onChange={(e) => setMaxIterations(Math.max(1, parseInt(e.target.value) || 1))}
-                  className="w-20 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  className="w-20 rounded-lg border px-3 py-2 text-sm bg-white/5 border-white/10 text-white focus:outline-none transition-all duration-200"
+                  onFocus={(e) => {
+                    e.currentTarget.style.borderColor = "var(--color-accent)";
+                    e.currentTarget.style.boxShadow = "0 0 0 3px rgba(59,130,246,0.15)";
+                  }}
+                  onBlur={(e) => {
+                    e.currentTarget.style.borderColor = "rgba(255,255,255,0.1)";
+                    e.currentTarget.style.boxShadow = "none";
+                  }}
                 />
               </div>
             )}
@@ -442,7 +463,9 @@ export default function Home() {
                 <button
                   onClick={handleStop}
                   disabled={stopping}
-                  className="rounded-lg bg-red-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                  className="rounded-lg px-6 py-2.5 text-sm font-medium text-white disabled:opacity-50 transition-all hover:brightness-110 active:scale-[0.97]"
+                  style={{ background: "linear-gradient(135deg, #ef4444, #dc2626)" }}
+                  data-testid="stop-button"
                 >
                   {stopping ? "停止中..." : "停止 Ralph"}
                 </button>
@@ -450,7 +473,9 @@ export default function Home() {
                 <button
                   onClick={handleStart}
                   disabled={starting}
-                  className="rounded-lg bg-green-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
+                  className="rounded-lg px-6 py-2.5 text-sm font-medium text-white disabled:opacity-50 transition-all hover:brightness-110 active:scale-[0.97]"
+                  style={{ background: "linear-gradient(135deg, #10b981, #059669)" }}
+                  data-testid="start-button"
                 >
                   {starting ? "启动中..." : "启动 Ralph"}
                 </button>
@@ -459,23 +484,25 @@ export default function Home() {
               <button
                 onClick={() => setPrdFormOpen(true)}
                 disabled={!claudeSessionId}
-                className="rounded-lg bg-purple-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-purple-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded-lg px-6 py-2.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50 transition-all hover:brightness-110 active:scale-[0.97]"
+                style={{ background: "linear-gradient(135deg, #8b5cf6, #7c3aed)" }}
+                data-testid="prd-button"
               >
                 生成 PRD
               </button>
 
               {prdReady && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-green-100 px-3 py-1 text-xs font-medium text-green-700">
-                  <span className="h-2 w-2 rounded-full bg-green-500" />
+                <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium" style={{ backgroundColor: "rgba(16,185,129,0.15)", color: "var(--color-success)" }}>
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: "var(--color-success)" }} />
                   PRD 已就绪
                 </span>
               )}
 
               {isRunning && (
-                <span className="inline-flex items-center gap-2 text-sm text-blue-600">
+                <span className="inline-flex items-center gap-2 text-sm" style={{ color: "var(--color-accent)" }}>
                   <span className="relative flex h-2.5 w-2.5">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-400 opacity-75" />
-                    <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-blue-500" />
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-75" style={{ backgroundColor: "var(--color-accent)" }} />
+                    <span className="relative inline-flex h-2.5 w-2.5 rounded-full" style={{ backgroundColor: "var(--color-accent)" }} />
                   </span>
                   执行中...
                 </span>
@@ -484,11 +511,11 @@ export default function Home() {
 
             {/* Task info */}
             {runningTask && (
-              <div className="rounded-lg bg-gray-100 px-4 py-3 text-sm text-gray-600">
-                <p>任务 ID: <span className="font-mono text-gray-800">{runningTask.taskId}</span></p>
-                <p>启动时间: {new Date(runningTask.startTime).toLocaleString("zh-CN")}</p>
+              <div className="rounded-xl px-4 py-3 text-sm bg-white/5 backdrop-blur border border-white/10" data-testid="task-info-card">
+                <p style={{ color: "var(--color-text-secondary)" }}>任务 ID: <span className="font-mono" style={{ color: "var(--color-text-primary)" }}>{runningTask.taskId}</span></p>
+                <p style={{ color: "var(--color-text-secondary)" }}>启动时间: {new Date(runningTask.startTime).toLocaleString("zh-CN")}</p>
                 {runningTask.status !== "running" && (
-                  <p>状态: <span className={runningTask.status === "completed" ? "text-green-600" : "text-yellow-600"}>
+                  <p style={{ color: "var(--color-text-secondary)" }}>状态: <span style={{ color: runningTask.status === "completed" ? "var(--color-success)" : "var(--color-warning)" }}>
                     {runningTask.status === "completed" ? "已完成" : "已停止"}
                   </span></p>
                 )}
@@ -502,7 +529,9 @@ export default function Home() {
           <div className="mt-6">
             <button
               disabled
-              className="rounded-lg bg-gray-400 px-6 py-2.5 text-sm font-medium text-white cursor-not-allowed"
+              className="rounded-lg px-6 py-2.5 text-sm font-medium text-white/50 cursor-not-allowed border border-white/10"
+              style={{ background: "rgba(255,255,255,0.05)" }}
+              data-testid="start-button-disabled"
             >
               启动 Ralph
             </button>
