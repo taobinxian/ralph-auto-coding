@@ -58,6 +58,7 @@ async function readProgress(
 export async function GET(): Promise<NextResponse<InstancesResponse>> {
   const instances: RalphInstance[] = [];
   const dashboardPids = new Set<number>();
+  const dashboardPaths = new Set<string>();
 
   // Step 1: Dashboard-managed tasks
   const tasks = processManager.getAll();
@@ -65,6 +66,7 @@ export async function GET(): Promise<NextResponse<InstancesResponse>> {
     if (task.pid !== undefined) {
       dashboardPids.add(task.pid);
     }
+    dashboardPaths.add(task.projectPath);
     instances.push({
       instanceId: task.taskId,
       pid: task.pid,
@@ -91,14 +93,22 @@ export async function GET(): Promise<NextResponse<InstancesResponse>> {
       if (!pidMatch) continue;
       const pid = parseInt(pidMatch[1], 10);
 
-      // Skip if already managed by dashboard
+      // Skip if already managed by dashboard (by PID or by projectPath)
       if (dashboardPids.has(pid)) continue;
 
-      // Get cwd for projectPath
+      // Get cwd for projectPath (need it early for path-based dedup)
       const cwd = getProcessCwd(pid);
       if (!cwd) continue;
-
       if (!isPathSafe(cwd)) continue;
+
+      // Skip if same projectPath already has a dashboard or external instance
+      if (dashboardPaths.has(cwd)) continue;
+
+      // Also skip if we already added an external instance for this path
+      const alreadyHasExternal = instances.some(
+        (i) => i.source === "external" && i.projectPath === cwd
+      );
+      if (alreadyHasExternal) continue;
 
       // Parse lstart: after PID, before the command
       // Format: "  PID                          STARTED COMMAND"

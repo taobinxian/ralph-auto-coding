@@ -10,7 +10,7 @@ import InstanceList from "@/components/InstanceList";
 import type { ValidationResponse, TaskInfo, RalphInstance, InstancesResponse } from "@/types";
 
 export default function Home() {
-  const [path, setPath] = useState("");
+  const [path, setPath] = useState("/Users/taobinxian/ralph-dashboard");
   const [validating, setValidating] = useState(false);
   const [result, setResult] = useState<ValidationResponse | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);

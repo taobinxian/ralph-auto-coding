@@ -1,7 +1,7 @@
 import { spawn, ChildProcess } from "node:child_process";
 import { v4 as uuidv4 } from "uuid";
 import type { WebSocket } from "ws";
-import type { ChatMessage, ClaudeWsMessage, SessionInfo } from "@/types";
+import type { ChatMessage, ChatMessageStats, ClaudeWsMessage, SessionInfo } from "@/types";
 
 const MAX_WS_BUFFER = 500;
 
@@ -67,7 +67,7 @@ class ClaudeSessionManager {
 
     // Build claude CLI args
     // claude -p <prompt> --output-format stream-json --verbose --dangerously-skip-permissions [--resume <sessionId>]
-    const args = ["-p", message, "--output-format", "stream-json", "--verbose", "--dangerously-skip-permissions"];
+    const args = ["-p", message, "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--dangerously-skip-permissions"];
     if (session.claudeSessionId) {
       args.push("--resume", session.claudeSessionId);
     }
@@ -83,19 +83,57 @@ class ClaudeSessionManager {
 
     session.currentProcess = child;
 
-    child.stdout?.on("data", (data: Buffer) => {
-      const text = data.toString();
-      const lines = text.split("\n").filter((line) => line.trim());
-      for (const line of lines) {
-        try {
-          const parsed = JSON.parse(line);
+    let stdoutRemainder = "";
 
-          // Capture session_id from any message
+    child.stdout?.on("data", (data: Buffer) => {
+      const text = stdoutRemainder + data.toString();
+      const lines = text.split("\n");
+      // Keep the last incomplete line for next chunk
+      stdoutRemainder = lines.pop() || "";
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+
+        try {
+          const parsed = JSON.parse(trimmed);
+
+          // Capture session_id from any message that has it
           if (parsed.session_id && !session.claudeSessionId) {
             session.claudeSessionId = parsed.session_id;
           }
 
-          // Handle assistant messages with text content
+          // Forward stream_event (content_block_start/delta/stop, message_start/delta/stop)
+          if (parsed.type === "stream_event") {
+            this.broadcast(session, {
+              type: "stream-event",
+              event: parsed.event as Record<string, unknown>,
+              timestamp: Date.now(),
+            });
+
+            // Also update streaming status on first event
+            const lastMsg = session.messages[session.messages.length - 1];
+            if (lastMsg.role === "assistant" && lastMsg.status === "pending") {
+              lastMsg.status = "streaming";
+            }
+            continue;
+          }
+
+          // Forward tool_result events (type='user' with tool_result content)
+          if (parsed.type === "user" && parsed.message?.content) {
+            for (const block of parsed.message.content) {
+              if (block.type === "tool_result") {
+                this.broadcast(session, {
+                  type: "tool-result",
+                  data: JSON.stringify(block),
+                  timestamp: Date.now(),
+                });
+              }
+            }
+            continue;
+          }
+
+          // Handle assistant messages with text content (legacy / fallback)
           if (parsed.type === "assistant" && parsed.message?.content) {
             for (const block of parsed.message.content) {
               if (block.type === "text" && block.text) {
@@ -109,20 +147,41 @@ class ClaudeSessionManager {
                 this.broadcast(session, { type: "claude-stdout", data: deltaText, timestamp: Date.now() });
               }
             }
+            continue;
           }
 
-          // Handle final result
-          if (parsed.type === "result" && parsed.result) {
-            session.outputBuffer = parsed.result;
+          // Handle final result — extract stats and content
+          if (parsed.type === "result") {
             const lastMsg = session.messages[session.messages.length - 1];
-            if (lastMsg.role === "assistant") {
+            if (parsed.result && lastMsg.role === "assistant") {
               lastMsg.content = parsed.result;
+              session.outputBuffer = parsed.result;
             }
+
+            // Extract stats
+            const stats: ChatMessageStats = {
+              durationMs: parsed.duration_ms ?? 0,
+              totalCostUsd: parsed.total_cost_usd ?? 0,
+              inputTokens: parsed.usage?.input_tokens ?? 0,
+              outputTokens: parsed.usage?.output_tokens ?? 0,
+              toolCallCount: 0,
+            };
+
+            if (lastMsg.role === "assistant") {
+              lastMsg.stats = stats;
+            }
+
+            this.broadcast(session, {
+              type: "claude-done",
+              stats,
+              timestamp: Date.now(),
+            });
+            continue;
           }
         } catch {
           // Non-JSON output, pass through
-          session.outputBuffer += line;
-          this.broadcast(session, { type: "claude-stdout", data: line, timestamp: Date.now() });
+          session.outputBuffer += trimmed;
+          this.broadcast(session, { type: "claude-stdout", data: trimmed, timestamp: Date.now() });
         }
       }
     });
