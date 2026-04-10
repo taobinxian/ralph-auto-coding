@@ -290,8 +290,52 @@ export default function Home() {
   }, [isFullyValid, path]);
 
   return (
-    <main className="min-h-screen p-8">
-      <h1 className="text-3xl font-bold mb-8">Ralph Dashboard</h1>
+    <main className="min-h-screen">
+      {/* Header Bar */}
+      <header
+        className="sticky top-0 z-30 flex items-center justify-between px-8 py-4 backdrop-blur-xl"
+        style={{
+          backgroundColor: "rgba(15, 23, 42, 0.6)",
+          boxShadow: "0 1px 0 0 rgba(59,130,246,0.3)",
+        }}
+        data-testid="header-bar"
+      >
+        <div className="flex items-center gap-3">
+          {/* Stylized SVG icon */}
+          <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="2" y="2" width="28" height="28" rx="6" stroke="var(--color-accent)" strokeWidth="2" />
+            <path d="M10 10h4v4h-4zM18 10h4v4h-4zM10 18h4v4h-4zM18 18h4v4h-4z" fill="var(--color-accent)" opacity="0.7" />
+            <circle cx="16" cy="16" r="3" fill="var(--color-accent)" />
+          </svg>
+          <span
+            className="text-xl font-[family-name:var(--font-sans)]"
+            style={{ fontWeight: 700, color: "var(--color-text-primary)" }}
+          >
+            Ralph Dashboard
+          </span>
+        </div>
+        <div
+          className="flex items-center gap-2 text-sm"
+          style={{ color: "var(--color-text-secondary)" }}
+          data-testid="running-count"
+        >
+          <span className="relative flex h-2 w-2">
+            <span
+              className="absolute inline-flex h-full w-full rounded-full opacity-75 animate-ping"
+              style={{ backgroundColor: "var(--color-success)" }}
+            />
+            <span
+              className="relative inline-flex h-2 w-2 rounded-full"
+              style={{ backgroundColor: "var(--color-success)" }}
+            />
+          </span>
+          <span>
+            {instances.filter((i) => i.status === "running").length} 个运行中
+          </span>
+        </div>
+      </header>
+
+      <div className="p-8">
 
       {/* Instance List */}
       <InstanceList
@@ -607,6 +651,7 @@ export default function Home() {
           </div>
         </div>
       )}
+      </div>
     </main>
   );
 }
