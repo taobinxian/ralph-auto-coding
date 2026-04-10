@@ -124,3 +124,18 @@ Started: 2026-04-10
   - pulse-glow 动画定义在 globals.css 中，组件通过 style={{ animation: "pulse-glow 1.5s ease-out" }} 引用
   - data-testid 用于 progress-panel、progress-title、progress-bar
 ---
+
+## 2026-04-10 - US-107
+- 统一重设计三个模态对话框为深色玻璃拟态风格
+- FolderPicker：bg-slate-900/90 + backdrop-blur-xl + border-white/10 + rounded-2xl，树形列表和面包屑文字颜色改用 CSS 变量
+- PrdForm：同样玻璃拟态容器 + 深色主题输入框（focus 发光）+ 紫色渐变生成按钮
+- 归档确认模态：玻璃拟态 + 语义渐变按钮（蓝=归档并启动，绿=继续启动）
+- 三个模态背景遮罩统一 bg-black/60 + backdrop-blur-sm
+- 次要按钮统一 bg-white/10 + border-white/20 + hover:bg-white/15
+- e2e/modals.spec.ts 3 个测试：FolderPicker 打开可见且有 backdrop-filter、取消按钮可关闭、无 bg-white 残留
+- Files changed: src/components/FolderPicker.tsx, src/components/PrdForm.tsx, src/app/page.tsx, e2e/modals.spec.ts
+- **Learnings for future iterations:**
+  - FolderPicker TreeList 组件中 style 属性需合并（paddingLeft + color），JSX 不允许同名属性重复
+  - 清除 .next 缓存可解决 webpack SSR TypeError（修改多个组件后常见）
+  - data-testid 用于 folder-picker-overlay、folder-picker-cancel、prd-form-overlay、archive-modal-overlay
+---

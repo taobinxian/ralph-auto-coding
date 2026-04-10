@@ -129,7 +129,7 @@
         "e2e/modals.spec.ts 验证：点击浏览按钮打开 FolderPicker 模态，模态可见且背景有 backdrop-filter；模态内有关闭/取消按钮可点击关闭；关闭后模态不可见",
         "Typecheck passes"
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "US-108",
