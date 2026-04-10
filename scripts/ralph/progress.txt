@@ -7,6 +7,7 @@ Started: 2026年 4月10日 星期五 20时13分54秒 CST
 - WebSocket 消息类型定义在 src/types/index.ts 的 ClaudeWsMessage 接口中
 - stdout 解析使用行缓冲（stdoutRemainder）处理 JSON 流
 - 单例模式通过 globalThis 实现（避免 HMR 重建实例）
+- formatRelativeTime 公共函数在 src/lib/format-utils.ts，InstanceList 和 ChatPanel 共用
 ---
 
 ## 2026-04-10 - US-001
@@ -28,4 +29,14 @@ Started: 2026年 4月10日 星期五 20时13分54秒 CST
   - input_json_delta 的 partial_json 字段直接拼接到 ToolUseBlock.input
   - updateStats 从 ToolUseBlock 的 input JSON 中提取 file_path，Read→read, Edit→modified, Write→created
   - SessionStats.filesChanged 使用 Map<string, "created" | "modified" | "read">，不会降级（created/modified 优先于 read）
+---
+
+## 2026-04-10 - US-003
+- What was implemented: 终端风格消息布局替代气泡布局，formatRelativeTime 公共函数抽取
+- Files changed: src/components/ChatPanel.tsx (重构消息区域), src/components/InstanceList.tsx (替换内联时间函数), src/lib/format-utils.ts (新建)
+- **Learnings for future iterations:**
+  - ChatPanel 消息区域背景改为 bg-[#0d1117]（GitHub Dark 风格），消息间用 border-b border-gray-700/50 分隔
+  - User 消息使用绿色 ❯ 提示符 + font-mono，Assistant 消息使用蓝色 Claude 标签 + prose Markdown
+  - 每条消息右上角显示相对时间戳（formatRelativeTime）
+  - PRD 操作按钮和预览面板保持原有逻辑不变，只调整了外层容器位置
 ---

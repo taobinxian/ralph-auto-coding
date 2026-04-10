@@ -62,7 +62,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 3,
-      "passes": false,
+      "passes": true,
       "notes": "核心视觉改造。保持 react-markdown + remark-gfm 不变，只改外层容器样式。InstanceList 中查找现有的相对时间内联逻辑并替换为公共函数。"
     },
     {

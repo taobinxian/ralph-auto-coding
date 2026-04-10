@@ -6,6 +6,7 @@ import remarkGfm from "remark-gfm";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import { oneDark } from "react-syntax-highlighter/dist/esm/styles/prism";
 import type { ChatMessage, ClaudeWsMessage } from "@/types";
+import { formatRelativeTime } from "@/lib/format-utils";
 
 interface PrdData {
   project: string;
@@ -291,13 +292,13 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
       </div>
 
       {/* Messages area */}
-      <div className="flex-1 overflow-y-auto bg-[#1e1e1e] p-4 space-y-4" style={{ minHeight: "400px" }}>
+      <div className="flex-1 overflow-y-auto bg-[#0d1117] p-0" style={{ minHeight: "400px" }}>
         {!sessionId && (
-          <p className="text-gray-500 text-sm">请先选择项目路径并校验通过，将自动创建 Claude 会话。</p>
+          <p className="text-gray-500 text-sm p-4">请先选择项目路径并校验通过，将自动创建 Claude 会话。</p>
         )}
 
         {sessionId && messages.length === 0 && !streaming && (
-          <p className="text-gray-500 text-sm">会话已创建，输入消息开始对话。</p>
+          <p className="text-gray-500 text-sm p-4">会话已创建，输入消息开始对话。</p>
         )}
 
         {messages.map((msg, i) => {
@@ -307,19 +308,26 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
           const isSaving = savingIndex === i;
 
           return (
-            <div key={i}>
-              <div className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
-                <div
-                  className={`max-w-[80%] rounded-lg px-4 py-2.5 text-sm ${
-                    msg.role === "user"
-                      ? "bg-blue-600 text-white"
-                      : "bg-gray-800 text-gray-200"
-                  }`}
-                >
-                  {msg.role === "user" ? (
-                    <p className="whitespace-pre-wrap">{msg.content}</p>
-                  ) : (
-                    <div className="prose prose-invert prose-sm max-w-none [&_pre]:my-2 [&_pre]:p-0 [&_pre]:bg-transparent">
+            <div key={i} className="border-b border-gray-700/50">
+              <div className="relative px-4 py-3">
+                {/* Relative timestamp */}
+                <span className="absolute right-4 top-3 text-xs text-gray-600">
+                  {formatRelativeTime(msg.timestamp)}
+                </span>
+
+                {msg.role === "user" ? (
+                  /* User message: terminal prompt style */
+                  <div className="bg-[#1a1a2e]/50 rounded px-3 py-2">
+                    <div className="flex items-start gap-2">
+                      <span className="text-green-400 font-mono flex-shrink-0 select-none">❯</span>
+                      <p className="font-mono text-gray-100 text-sm whitespace-pre-wrap pr-16">{msg.content}</p>
+                    </div>
+                  </div>
+                ) : (
+                  /* Assistant message: Claude label + prose Markdown */
+                  <div>
+                    <span className="text-blue-400 font-bold text-xs mb-1 inline-block">Claude</span>
+                    <div className="prose prose-invert prose-sm max-w-none [&_pre]:my-2 [&_pre]:p-0 [&_pre]:bg-transparent pr-16">
                       <ReactMarkdown
                         remarkPlugins={[remarkGfm]}
                         components={{
@@ -348,13 +356,13 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
                         {msg.content}
                       </ReactMarkdown>
                     </div>
-                  )}
-                </div>
+                  </div>
+                )}
               </div>
 
               {/* PRD action buttons */}
               {prd && (
-                <div className="mt-2 ml-0 space-y-2">
+                <div className="px-4 pb-3 space-y-2">
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => setPreviewOpen((prev) => ({ ...prev, [i]: !prev[i] }))}
@@ -370,7 +378,6 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
                       <button
                         onClick={async () => {
                           if (!projectPath) return;
-                          // Confirm if overwriting
                           const confirmed = window.confirm(
                             "将保存 PRD 到项目的 scripts/ralph/prd.json。如果文件已存在，将被覆盖。确认保存？"
                           );
@@ -441,16 +448,15 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
 
         {/* Thinking indicator */}
         {sending && !streaming && (
-          <div className="flex justify-start">
-            <div className="bg-gray-800 rounded-lg px-4 py-2.5 text-sm text-gray-400">
-              <div className="flex items-center gap-2">
-                <span className="flex gap-1">
-                  <span className="h-2 w-2 rounded-full bg-gray-500 animate-pulse" style={{ animationDelay: "0ms" }} />
-                  <span className="h-2 w-2 rounded-full bg-gray-500 animate-pulse" style={{ animationDelay: "200ms" }} />
-                  <span className="h-2 w-2 rounded-full bg-gray-500 animate-pulse" style={{ animationDelay: "400ms" }} />
-                </span>
-                <span>思考中...</span>
-              </div>
+          <div className="border-b border-gray-700/50 px-4 py-3">
+            <span className="text-blue-400 font-bold text-xs mb-1 inline-block">Claude</span>
+            <div className="flex items-center gap-2 text-sm text-gray-400">
+              <span className="flex gap-1">
+                <span className="h-2 w-2 rounded-full bg-gray-500 animate-pulse" style={{ animationDelay: "0ms" }} />
+                <span className="h-2 w-2 rounded-full bg-gray-500 animate-pulse" style={{ animationDelay: "200ms" }} />
+                <span className="h-2 w-2 rounded-full bg-gray-500 animate-pulse" style={{ animationDelay: "400ms" }} />
+              </span>
+              <span>思考中...</span>
             </div>
           </div>
         )}
