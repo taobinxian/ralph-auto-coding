@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import ProgressPanel from "@/components/ProgressPanel";
 import TerminalOutput from "@/components/TerminalOutput";
+import ChatPanel from "@/components/ChatPanel";
 import FolderPicker from "@/components/FolderPicker";
 import type { ValidationResponse, TaskInfo } from "@/types";
 
@@ -13,6 +14,9 @@ export default function Home() {
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [folderPickerOpen, setFolderPickerOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<"terminal" | "chat">("terminal");
+  const [claudeSessionId, setClaudeSessionId] = useState<string | null>(null);
+  const claudeSessionCreatedForPath = useRef<string | null>(null);
 
   const [maxIterations, setMaxIterations] = useState(10);
   const [runningTask, setRunningTask] = useState<TaskInfo | null>(null);
@@ -177,6 +181,28 @@ export default function Home() {
   const isFullyValid = result?.valid === true;
   const claudeWarning = allPathChecksPassed && !result?.checks.claudeAvailable;
 
+  // Auto-create Claude session when path is validated
+  useEffect(() => {
+    if (!isFullyValid || !path || claudeSessionCreatedForPath.current === path) return;
+    const createSession = async () => {
+      try {
+        const res = await fetch("/api/claude/create", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ projectPath: path }),
+        });
+        const data: { sessionId: string } = await res.json();
+        if (data.sessionId) {
+          setClaudeSessionId(data.sessionId);
+          claudeSessionCreatedForPath.current = path;
+        }
+      } catch {
+        // ignore
+      }
+    };
+    createSession();
+  }, [isFullyValid, path]);
+
   return (
     <main className="min-h-screen bg-gray-50 p-8">
       <h1 className="text-3xl font-bold text-gray-900 mb-8">Ralph Dashboard</h1>
@@ -325,11 +351,40 @@ export default function Home() {
         )}
       </div>
 
-      {/* Main content area with progress panel + terminal */}
+      {/* Main content area with progress panel + terminal/chat */}
       {isFullyValid && (
         <div className="flex gap-6" style={{ height: "calc(100vh - 320px)" }}>
           <ProgressPanel projectPath={path} />
-          <TerminalOutput taskId={runningTask?.taskId ?? null} />
+          <div className="flex min-h-0 flex-1 flex-col">
+            {/* Tab switcher */}
+            <div className="mb-2 flex gap-1">
+              <button
+                onClick={() => setActiveTab("terminal")}
+                className={`rounded-t-lg px-4 py-1.5 text-sm font-medium transition-colors ${
+                  activeTab === "terminal"
+                    ? "bg-[#252525] text-white"
+                    : "bg-gray-200 text-gray-600 hover:bg-gray-300"
+                }`}
+              >
+                终端输出
+              </button>
+              <button
+                onClick={() => setActiveTab("chat")}
+                className={`rounded-t-lg px-4 py-1.5 text-sm font-medium transition-colors ${
+                  activeTab === "chat"
+                    ? "bg-[#252525] text-white"
+                    : "bg-gray-200 text-gray-600 hover:bg-gray-300"
+                }`}
+              >
+                Claude 对话
+              </button>
+            </div>
+            {activeTab === "terminal" ? (
+              <TerminalOutput taskId={runningTask?.taskId ?? null} />
+            ) : (
+              <ChatPanel sessionId={claudeSessionId} />
+            )}
+          </div>
         </div>
       )}
       <FolderPicker
