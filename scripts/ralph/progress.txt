@@ -1,0 +1,51 @@
+# Ralph Progress Log
+## Codebase Patterns
+- Tailwind CSS v4 使用 `@import "tailwindcss"` 语法（非 v3 的 @tailwind 指令）
+- PostCSS 配置使用 `@tailwindcss/postcss` 插件
+- Next.js 15 + App Router，页面在 `app/` 目录下
+- `npm run dev` 绑定 `0.0.0.0` 以支持局域网访问
+- API 路由放在 `app/api/<name>/route.ts`，使用 Next.js Route Handlers
+- 路径校验使用 `node:fs/promises` 的 `stat`，CLI 检测使用 `child_process.execFile` + `which`
+- `app/page.tsx` 是 "use client" 组件，包含所有主页状态管理
+- ValidationResponse 接口在 page.tsx 和 route.ts 中需保持同步
+---
+
+## 2026-04-10 - US-001
+- 初始化 Next.js 15 + TypeScript + App Router 项目脚手架
+- 安装核心依赖：next, react, react-dom, tailwindcss, ws, uuid 及类型定义
+- 配置 Tailwind CSS v4（postcss.config.mjs + globals.css）
+- 创建 app/layout.tsx 根布局和 app/page.tsx 占位页面
+- package.json dev 脚本绑定 0.0.0.0
+- npm run build 和 typecheck 均通过
+- Files changed: package.json, package-lock.json, tsconfig.json, next.config.ts, postcss.config.mjs, app/globals.css, app/layout.tsx, app/page.tsx, .gitignore
+- **Learnings for future iterations:**
+  - Tailwind CSS v4 配置方式与 v3 不同，不需要 tailwind.config.ts，直接用 postcss 插件
+  - Next.js 15 使用 React 19
+  - 已有文件（scripts/、.claude/、setup-ralph.sh）均已保留
+---
+
+## 2026-04-10 - US-002
+- 创建 POST /api/validate-path 路由处理器
+- 实现路径校验逻辑：exists → isDirectory → isGitRepo → hasRalphSh → hasPrdJson → claudeAvailable
+- 安全校验：绝对路径检查、禁止 .. 路径遍历
+- 返回结构化 JSON 响应，包含各项检查结果和中文错误信息
+- Files changed: app/api/validate-path/route.ts
+- **Learnings for future iterations:**
+  - Next.js App Router 的 API 路由使用 `export async function POST(request: NextRequest)` 模式
+  - `which` 命令可通过 `execFile` 调用来检测 CLI 工具是否可用
+  - 路径安全校验需要同时检查绝对路径和路径遍历
+---
+
+## 2026-04-10 - US-003
+- 将 app/page.tsx 改为 "use client" 组件，实现路径输入与校验 UI
+- 文本输入框 + "校验" 按钮，输入防抖 500ms 自动触发校验
+- 校验通过显示绿色勾号，失败显示红色错误信息
+- claude CLI 不可用时显示黄色警告
+- "启动 Ralph" 按钮在校验全部通过后变为可点击（此阶段仅展示）
+- 浏览器验证通过：有效路径显示绿色勾号 + 绿色按钮，无效路径显示红色错误 + 灰色按钮
+- Files changed: app/page.tsx
+- **Learnings for future iterations:**
+  - app/page.tsx 已改为 "use client" 组件（使用 useState/useEffect），后续 story 可直接在此基础上添加状态
+  - ValidationResponse 接口与 API 返回的 JSON 结构对应，后续需要保持同步
+  - 默认端口 3000 可能被其他应用占用，开发时注意使用 -p 指定备用端口
+---
