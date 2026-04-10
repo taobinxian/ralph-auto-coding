@@ -1,5 +1,18 @@
 import type { Metadata } from "next";
+import { Outfit, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
+
+const outfit = Outfit({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-sans",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500"],
+  variable: "--font-mono",
+});
 
 export const metadata: Metadata = {
   title: "Ralph Dashboard",
@@ -13,7 +26,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="zh-CN">
-      <body className="min-h-screen bg-gray-50 text-gray-900 antialiased">
+      <body
+        className={`${outfit.variable} ${jetbrainsMono.variable} font-[family-name:var(--font-sans)] min-h-screen antialiased`}
+        style={{ backgroundColor: "var(--color-bg-primary)", color: "var(--color-text-primary)" }}
+      >
         {children}
       </body>
     </html>

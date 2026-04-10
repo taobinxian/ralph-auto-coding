@@ -15,8 +15,10 @@ next-env.d.ts
 /server.ts
 /components/
 
-# Playwright MCP logs
+# Playwright
 .playwright-mcp/
+playwright-report/
+test-results/
 
 # Ralph runtime files
 scripts/ralph/progress.txt

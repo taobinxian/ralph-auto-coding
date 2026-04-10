@@ -1,367 +1,151 @@
 {
-  "project": "RalphDashboard",
-  "branchName": "ralph/chat-ux-upgrade",
-  "description": "Claude 对话体验全面升级 — 终端风格布局、流式增量输出、思考过程展示、工具调用可视化、代码 Diff、执行统计、会话管理、Ralph Runner 引擎",
+  "project": "ralph-dashboard",
+  "branchName": "ralph/dashboard-ui-redesign",
+  "description": "Dashboard 页面交互和风格样式美化 — Industrial Command Center 风格重设计，深色主题、玻璃拟态、微动画、精致排版。不修改 ChatPanel 和 TerminalOutput 组件内部样式。包含 Playwright e2e 测试保障。",
   "userStories": [
     {
-      "id": "US-001",
-      "title": "后端升级 - include-partial-messages 与原始事件转发",
-      "description": "As a developer, I need the backend to forward raw stream events so the frontend can render fine-grained updates.",
+      "id": "US-100",
+      "title": "Playwright e2e 测试基础设施搭建",
+      "description": "安装 Playwright 并配置 e2e 测试环境，创建测试工具函数和基础 smoke test，确保后续每个 story 都能编写 e2e 测试验证",
       "acceptanceCriteria": [
-        "修改 src/lib/claude-session-manager.ts 的 send() 方法，CLI 参数中添加 --include-partial-messages",
-        "修改 stdout 解析逻辑：识别 type='stream_event' 的 JSON 行，将整个 JSON 原样通过 WebSocket 转发，消息格式 { type: 'stream-event', event: <原始JSON的event字段>, timestamp }",
-        "识别 type='user' 且含 tool_result 的 JSON 行，转发为 { type: 'tool-result', data: <tool_result内容>, timestamp }",
-        "识别 type='result' 事件，提取 result 字段存入消息历史 content，提取 total_cost_usd/duration_ms/usage 存入新字段 stats，转发为 { type: 'claude-done', stats: {...}, timestamp }",
-        "保留 session_id 捕获逻辑（从任意含 session_id 的事件中提取）",
-        "在 src/types/index.ts 中更新 ClaudeWsMessage 类型：新增 type 'stream-event' | 'tool-result'，新增 event 和 stats 可选字段",
-        "ChatMessage 类型新增可选字段：thinkingContent?: string, stats?: { durationMs: number, totalCostUsd: number, inputTokens: number, outputTokens: number, toolCallCount: number }",
-        "Typecheck passes",
-        "E2E 验证：启动 dev server，在 Claude 对话中发送 'say hello'，打开浏览器 DevTools Network 的 WS 面板，确认收到 type='stream-event' 的 WebSocket 消息（包含 content_block_start、content_block_delta、content_block_stop 等事件），以及最终的 type='claude-done' 消息（包含 stats 字段）"
-      ],
-      "priority": 1,
-      "passes": true,
-      "notes": "这是所有前端升级的基础。--include-partial-messages 输出 stream_event 类型事件，内含 content_block_start/delta/stop、message_start/delta/stop 等细粒度事件。注意：必须同时保留 --verbose 参数，否则 stream-json 报错。保留现有 --dangerously-skip-permissions。后续 story（US-002、US-007、US-016）会继续扩展 src/types/index.ts 中的类型定义。"
-    },
-    {
-      "id": "US-002",
-      "title": "前端流式事件解析引擎",
-      "description": "As a developer, I need a client-side event parser to convert raw stream events into renderable UI blocks.",
-      "acceptanceCriteria": [
-        "创建 src/lib/stream-parser.ts 新文件",
-        "定义 ChatBlock 联合类型：ThinkingBlock | TextBlock | ToolUseBlock | ToolResultBlock",
-        "ThinkingBlock: { type: 'thinking', content: string, isComplete: boolean }",
-        "TextBlock: { type: 'text', content: string, isComplete: boolean }",
-        "ToolUseBlock: { type: 'tool_use', toolName: string, toolId: string, input: string, isComplete: boolean }",
-        "ToolResultBlock: { type: 'tool_result', toolId: string, content: string, isError: boolean }",
-        "导出 parseStreamEvent(blocks: ChatBlock[], event: any): ChatBlock[] 纯函数：content_block_start 创建新 block，content_block_delta 追加内容（thinking_delta/text_delta/input_json_delta），content_block_stop 标记完成",
-        "导出 parseToolResult(blocks: ChatBlock[], data: any): ChatBlock[] 函数：创建 ToolResultBlock",
-        "定义并导出 SessionStats 类型：{ durationMs: number, totalCostUsd: number, inputTokens: number, outputTokens: number, toolCallCount: number, filesChanged: Map<string, 'created' | 'modified' | 'read'> }",
-        "导出 updateStats(stats: SessionStats, blocks: ChatBlock[]): SessionStats 函数：从 ToolUseBlock 中统计工具调用次数，从 toolName + input 中提取文件路径并分类",
-        "Typecheck passes",
-        "单元验证：在文件末尾添加注释示例，说明 parseStreamEvent 对 content_block_start(thinking)、content_block_delta(text_delta)、content_block_stop 三种事件的输入输出，确保开发者可以通过示例理解用法"
-      ],
-      "priority": 2,
-      "passes": true,
-      "notes": "纯逻辑模块，无 UI 依赖。ChatBlock 数组按 content_block 的 index 对应。input_json_delta 是增量 JSON 字符串片段，直接拼接到 input 字段。文件路径提取规则：Read→file_path, Edit→file_path, Write→file_path, Bash→不提取。此模块同时被 ChatPanel（Claude 对话）和 TerminalOutput（Ralph 终端）复用。"
-    },
-    {
-      "id": "US-003",
-      "title": "消息布局改造 - 终端风格替代气泡",
-      "description": "As a user, I want a terminal-style message layout so the conversation feels like Claude CLI.",
-      "acceptanceCriteria": [
-        "重构 src/components/ChatPanel.tsx 的消息渲染区域，移除左右对齐的气泡布局",
-        "改为全宽上下堆叠终端风格：每条消息占满宽度，消息间用 border-b border-gray-700/50 分隔",
-        "User 消息：左侧绿色 '❯' 提示符（text-green-400 font-mono），内容 font-mono text-gray-100，背景 bg-[#1a1a2e]/50",
-        "Assistant 消息：左侧蓝色 'Claude' 标签（text-blue-400 font-bold text-xs），内容保持 prose prose-invert Markdown 渲染",
-        "消息区域整体背景改为 bg-[#0d1117]（GitHub Dark 风格）",
-        "每条消息右上角显示相对时间戳（text-xs text-gray-600），使用 Date.now() - message.timestamp 计算：<60s='刚刚', <60m='X分钟前', <24h='X小时前', 否则='X天前'",
-        "将时间格式化抽取为 src/lib/format-utils.ts 的 formatRelativeTime(timestamp: number) 函数，供 InstanceList 和 ChatPanel 共用",
-        "修改 src/components/InstanceList.tsx 使用 formatRelativeTime 替代内联的时间计算逻辑",
-        "保持现有 auto-scroll 和 streaming 逻辑不变",
-        "Typecheck passes",
-        "Verify in browser using dev-browser skill"
-      ],
-      "priority": 3,
-      "passes": true,
-      "notes": "核心视觉改造。保持 react-markdown + remark-gfm 不变，只改外层容器样式。InstanceList 中查找现有的相对时间内联逻辑并替换为公共函数。"
-    },
-    {
-      "id": "US-004",
-      "title": "思考过程可折叠展示组件",
-      "description": "As a user, I want to see Claude's thinking process so I understand its reasoning.",
-      "acceptanceCriteria": [
-        "创建 src/components/chat/ThinkingBlock.tsx 组件，接收 props: { content: string, isComplete: boolean }",
-        "默认展开显示（streaming 期间），streaming 结束（isComplete=true）后自动折叠",
-        "折叠状态显示 '💭 思考过程' + 展开箭头，text-gray-500 text-sm cursor-pointer",
-        "展开后内容使用 font-mono text-xs text-gray-400 italic 样式，背景 bg-gray-900/50，左侧 border-l-2 border-gray-600",
-        "内容支持 Markdown 渲染（复用 react-markdown）",
-        "点击标题行切换折叠/展开",
-        "Typecheck passes",
-        "Verify in browser using dev-browser skill"
-      ],
-      "priority": 4,
-      "passes": true,
-      "notes": "独立组件，不依赖 ChatPanel 重构。可先用 mock 数据测试。"
-    },
-    {
-      "id": "US-005",
-      "title": "工具调用终端风格展示组件",
-      "description": "As a user, I want to see tool calls displayed inline in terminal style so I know what Claude is doing.",
-      "acceptanceCriteria": [
-        "创建 src/components/chat/ToolCallBlock.tsx，接收 props: { toolName: string, toolId: string, input: string, isComplete: boolean }",
-        "终端风格：深色背景 bg-[#1a1a2e]，等宽字体",
-        "顶部一行：工具图标 + 彩色工具名（Bash=green-400, Read=blue-400, Edit=yellow-400, Write=purple-400, Grep=cyan-400, Glob=orange-400, 其他=gray-400）+ 简短摘要",
-        "摘要规则：Bash→命令前80字符, Read→文件路径, Edit→文件路径+'修改', Write→文件路径+'创建', Grep→搜索模式, Glob→glob 模式",
-        "摘要提取需解析 input JSON，当 isComplete=false 时（流式中 input 可能不完整）显示工具名 + '...' 占位",
-        "参数详情默认折叠，点击展开显示完整 input（代码块格式）",
-        "Typecheck passes",
-        "Verify in browser using dev-browser skill"
-      ],
-      "priority": 5,
-      "passes": true,
-      "notes": "独立组件，只负责工具调用展示。工具结果由 US-006 的 ToolResultBlock 组件负责。"
-    },
-    {
-      "id": "US-006",
-      "title": "工具结果差异化渲染组件",
-      "description": "As a user, I want to see tool results displayed clearly based on tool type so I understand what output Claude received.",
-      "acceptanceCriteria": [
-        "创建 src/components/chat/ToolResultBlock.tsx，接收 props: { toolId: string, content: string, isError: boolean, toolName?: string }",
-        "结果紧跟对应工具调用下方，左侧 border-l-2 border-gray-600 表示从属关系",
-        "Bash 工具结果：终端风格输出（深色背景等宽字体），超过 20 行默认折叠，显示 '展开 N 行输出' 按钮",
-        "Read 工具结果：代码块展示文件内容 + 顶部文件名标签 + 语法高亮（根据文件扩展名判断语言）",
-        "Edit 工具结果：绿色 '✓ 文件已修改' 成功提示",
-        "Write 工具结果：绿色 '✓ 文件已创建' 成功提示",
-        "其他工具结果：代码块格式展示原始内容",
-        "错误结果（isError=true）：红色边框 border-red-500 + 红色文字",
-        "结果内容超 50 行自动折叠，可展开",
-        "Typecheck passes",
-        "Verify in browser using dev-browser skill"
-      ],
-      "priority": 6,
-      "passes": true,
-      "notes": "toolName 用于判断渲染策略，从父组件（ChatPanel 集成时）传入。Read 结果中的文件路径可从对应 ToolCallBlock 的 input 中获取，但本组件不负责关联——由 US-007 的集成逻辑处理 toolId 匹配。"
-    },
-    {
-      "id": "US-007",
-      "title": "重构 ChatPanel 集成流式解析与新组件",
-      "description": "As a user, I want the chat panel to use stream parsing and new block components for a rich experience.",
-      "acceptanceCriteria": [
-        "重构 src/components/ChatPanel.tsx，引入 stream-parser.ts 的 parseStreamEvent 和 parseToolResult",
-        "新增 state：chatBlocks: ChatBlock[]（当前 assistant 消息的 block 列表）",
-        "WebSocket onmessage 处理：type='stream-event' 时调用 parseStreamEvent 更新 chatBlocks；type='tool-result' 时调用 parseToolResult；type='claude-done' 时标记所有 block 完成，将 chatBlocks 快照存入 messages",
-        "Assistant 消息渲染：遍历 ChatBlock[] 按类型渲染：ThinkingBlock→chat/ThinkingBlock, TextBlock→现有 Markdown 渲染, ToolUseBlock→chat/ToolCallBlock, ToolResultBlock→chat/ToolResultBlock",
-        "降级策略：如果 ChatBlock[] 为空或 blocks 字段不存在（如通过 history API 加载的旧消息），降级为纯文本 Markdown 渲染（与当前行为一致），确保不会因前置组件缺失而崩溃",
-        "在 src/types/index.ts 的 ChatMessage 中新增 blocks?: ChatBlock[] 字段存储已完成消息的 blocks",
-        "ToolResultBlock 渲染时，通过 toolId 匹配同一消息中的 ToolUseBlock 获取 toolName 传入",
-        "streaming 过程中正在处理的 block 显示左侧蓝色脉冲竖线 border-l-2 border-blue-400 animate-pulse",
-        "消息完成后移除脉冲动画",
-        "保留 pendingMessage 处理逻辑（PRD 生成用）",
-        "保留 auto-scroll 逻辑",
-        "Typecheck passes",
-        "Verify in browser using dev-browser skill",
-        "E2E 验证：在 Claude 对话中发送 'read src/server.ts and tell me how many lines'，确认页面上依次出现：1) ThinkingBlock（灰色斜体思考内容）2) ToolCallBlock（Read 工具，蓝色工具名，显示文件路径）3) ToolResultBlock（文件内容代码块）4) TextBlock（最终回答文本）。如果 Claude 未使用工具则只需确认 ThinkingBlock + TextBlock 正常渲染"
-      ],
-      "priority": 7,
-      "passes": true,
-      "notes": "核心集成 story。降级策略确保即使 chat/ 子组件有问题，ChatPanel 也不会白屏——block 渲染失败时 fallback 到纯 Markdown。历史消息通过 history API 加载时不含 blocks，此时走降级路径。"
-    },
-    {
-      "id": "US-008",
-      "title": "代码块增强 - 复制按钮与语言标签",
-      "description": "As a user, I want copy buttons and language labels on code blocks so I can easily use the code.",
-      "acceptanceCriteria": [
-        "在 ChatPanel 的 react-markdown code 组件自定义渲染中，为 block 代码块添加顶部工具栏",
-        "工具栏左侧：语言标签（从 className='language-xxx' 解析），text-xs text-gray-400 font-mono",
-        "工具栏右侧：复制按钮，点击调用 navigator.clipboard.writeText(code)，点击后变 '✓ 已复制'（text-green-400）2 秒后恢复",
-        "工具栏背景 bg-[#2d333b] rounded-t-lg，代码块 rounded-b-lg",
-        "行内代码不加工具栏，增加 bg-gray-700/50 px-1.5 py-0.5 rounded 样式",
-        "Typecheck passes",
-        "Verify in browser using dev-browser skill"
-      ],
-      "priority": 8,
-      "passes": true,
-      "notes": "react-markdown 通过 components={{ code: CustomCode }} 自定义。区分 block vs inline：block 代码有 className 属性（language-xxx），inline 没有。"
-    },
-    {
-      "id": "US-009",
-      "title": "代码 Diff 可视化",
-      "description": "As a user, I want to see Edit tool changes as colored diffs so I can understand modifications at a glance.",
-      "acceptanceCriteria": [
-        "创建 src/components/chat/DiffView.tsx 组件，接收 props: { filePath: string, oldString: string, newString: string }",
-        "以 unified 格式展示：删除内容红色背景 bg-red-900/30 text-red-300，新增内容绿色背景 bg-green-900/30 text-green-300",
-        "顶部显示文件路径标签",
-        "行号显示在左侧，text-gray-600 font-mono text-xs",
-        "代码内容使用等宽字体，支持水平滚动",
-        "在 ToolCallBlock 中，当 toolName === 'Edit' 且 isComplete === true 时，解析 input JSON 的 old_string 和 new_string 字段，渲染 DiffView 替代默认参数展示",
-        "解析失败时（input 不是有效 JSON 或缺少字段）降级为普通参数展示",
-        "Typecheck passes",
-        "Verify in browser using dev-browser skill",
-        "E2E 验证：在 Claude 对话中发送 'edit src/app/page.tsx, add a comment at the top of the file'，确认 Edit 工具调用渲染为 DiffView（红色删除行 + 绿色新增行），而非普通 JSON 参数展示"
-      ],
-      "priority": 9,
-      "passes": true,
-      "notes": "不引入 diff 库，直接用 old_string/new_string 上下对比着色。old_string 行标记为删除（-），new_string 行标记为新增（+）。filePath 从 ToolUseBlock.input 的 file_path 字段提取。"
-    },
-    {
-      "id": "US-010",
-      "title": "输入区域升级 - 终端风格与快捷键",
-      "description": "As a user, I want a terminal-style input with keyboard shortcuts for a professional experience.",
-      "acceptanceCriteria": [
-        "重新设计 ChatPanel 输入区域：移除独立发送按钮，改为输入框内嵌发送按钮（absolute 定位右下角）",
-        "输入框左侧显示绿色 '❯' 提示符，font-mono text-green-400",
-        "textarea 背景 bg-[#0d1117]，边框 border-gray-700，聚焦 border-blue-500，rounded-lg",
-        "新增 Ctrl+C / Cmd+C（输入框为空且有 streaming 消息时）中断当前响应，调用 POST /api/claude/stop",
-        "新增 Ctrl+L / Cmd+L 清空前端消息列表（不影响后端 session）",
-        "输入框下方快捷键提示：'Enter 发送 · Shift+Enter 换行 · ⌘C 中断 · ⌘L 清屏'，text-xs text-gray-600",
-        "发送失败时（WebSocket 断开）显示红色 '发送失败' + 重试按钮",
-        "Typecheck passes",
-        "Verify in browser using dev-browser skill"
-      ],
-      "priority": 10,
-      "passes": true,
-      "notes": "Cmd 用 e.metaKey 判断（macOS），Ctrl 用 e.ctrlKey（Linux/Windows）。中断需判断当前有 streaming 消息（messages 最后一条 status === 'streaming'）。清屏只清 messages state + chatBlocks state。"
-    },
-    {
-      "id": "US-011",
-      "title": "执行统计与文件变更摘要",
-      "description": "As a user, I want execution stats and file change summaries to track what happened in the conversation.",
-      "acceptanceCriteria": [
-        "在 ChatPanel 底部（输入框上方）添加统计栏 bg-[#1c2128] border-t border-gray-700",
-        "从 WebSocket 的 claude-done 消息中的 stats 字段累积会话统计：总耗时、总 token（input+output）、API 费用、工具调用次数",
-        "使用 stream-parser.ts 的 updateStats 从 ChatBlock[] 中提取文件变更信息",
-        "空闲时统计栏折叠为一行：'N 轮对话 · Xk tokens · $X.XX'，text-xs text-gray-500",
-        "对话中显示实时计时器（秒数递增，streaming 开始时启动，结束时停止）",
-        "统计栏右侧显示文件变更摘要按钮 '📁 N 个文件'，点击展开列表",
-        "文件列表分类：新建（绿色 +）、修改（黄色 ~）、读取（灰色 →），每个文件显示操作次数",
-        "Typecheck passes",
-        "Verify in browser using dev-browser skill"
-      ],
-      "priority": 11,
-      "passes": true,
-      "notes": "统计在前端累积，服务重启或会话切换后重置。计时器用 useState + setInterval 实现，streaming 状态变化时控制启停。"
-    },
-    {
-      "id": "US-012",
-      "title": "会话历史侧边栏",
-      "description": "As a user, I want a session history sidebar so I can switch between conversations.",
-      "acceptanceCriteria": [
-        "创建 src/app/api/claude/sessions/route.ts GET 路由，调用 claudeSessionManager.getAll() 返回所有会话摘要：sessionId、projectPath（最后一级目录名）、createdAt、messageCount、lastMessage（最后一条 user 消息前 50 字符）",
-        "在 ChatPanel 左侧添加可折叠侧边栏，默认折叠（宽度 0），展开后 240px，transition-all duration-200",
-        "ChatPanel 头部添加侧边栏切换按钮 ☰",
-        "侧边栏每项显示：项目名、消息数、最后消息预览、创建时间（formatRelativeTime）",
-        "点击切换会话：通过回调 prop 通知父组件 page.tsx 更新 claudeSessionId",
-        "当前活跃会话高亮 bg-blue-900/30 border-l-2 border-blue-500",
-        "侧边栏背景 bg-[#161b22]",
-        "Typecheck passes",
-        "Verify in browser using dev-browser skill"
-      ],
-      "priority": 12,
-      "passes": true,
-      "notes": "切换会话时 ChatPanel 需要清空 chatBlocks 和 messages，重新从 history API 加载。page.tsx 需要接受 onSessionChange 回调更新 claudeSessionId state。"
-    },
-    {
-      "id": "US-013",
-      "title": "PRD 操作栏优化",
-      "description": "As a user, I want a cleaner PRD action bar so PRD operations are more intuitive.",
-      "acceptanceCriteria": [
-        "将 PRD 检测从消息内嵌改为底部固定操作栏：输入框上方、统计栏下方",
-        "操作栏显示：PRD 项目名 + story 数量（如 '6 个用户故事'）+ '预览' 按钮 + '保存' 按钮",
-        "操作栏样式 bg-[#1c2128] border-t border-gray-700 px-4 py-2，slide-up 出现动画",
-        "点击预览展开/折叠完整 PRD 预览（复用现有渲染逻辑）",
-        "点击保存执行现有 savePrdToFile 逻辑，显示保存状态反馈",
-        "多个 PRD JSON 时显示最新检测到的",
-        "PRD 检测逻辑（extractPrdFromMessage）在 type='claude-done' 事件后从最终消息 content 中检测，而非 streaming 过程中",
-        "Typecheck passes",
-        "Verify in browser using dev-browser skill"
-      ],
-      "priority": 13,
-      "passes": true,
-      "notes": "现有 extractPrdFromMessage 函数和 handleSavePrd 逻辑保持不变，只改展示位置。操作栏不影响消息区域滚动。"
-    },
-    {
-      "id": "US-014",
-      "title": "启动 Ralph 前归档确认",
-      "description": "As a user, I want to be prompted about archiving old progress before starting Ralph so I don't lose previous run history.",
-      "acceptanceCriteria": [
-        "创建 src/app/api/ralph/check-archive/route.ts GET 路由，接收 query param projectPath",
-        "读取 {projectPath}/scripts/ralph/prd.json 的 branchName 和 {projectPath}/scripts/ralph/.last-branch 文件内容",
-        "读取 {projectPath}/scripts/ralph/progress.txt，判断是否有实质内容（超过初始 header 的 5 行）",
-        "返回 { needsArchive: boolean, currentBranch: string | null, lastBranch: string | null, hasProgress: boolean }",
-        "needsArchive 为 true 的条件：.last-branch 存在且与当前 prd.json 的 branchName 不同，且 progress.txt 有实质内容",
-        "创建 src/app/api/ralph/archive/route.ts POST 路由，接收 { projectPath: string }",
-        "执行归档：创建 {projectPath}/scripts/ralph/archive/{YYYY-MM-DD}-{branchName}/ 目录，复制 prd.json 和 progress.txt 进去，重置 progress.txt 为初始 header",
-        "修改 src/app/page.tsx 的 handleStart 函数：点击启动后先调用 GET /api/ralph/check-archive",
-        "如果 needsArchive === true，弹出确认对话框（自定义 Modal）：'检测到上次运行（分支: {lastBranch}）的进度记录，是否归档后再启动？' + '归档并启动' / '直接启动' / '取消' 三个按钮",
-        "如果 hasProgress === true 但 needsArchive === false（同一分支），弹出提示：'将继续上次的运行进度' + '继续启动' / '取消'",
-        "点击 '归档并启动' → 调用 POST /api/ralph/archive → 成功后调用 POST /api/ralph/start",
-        "点击 '直接启动' → 直接调用 POST /api/ralph/start",
-        "更新 .last-branch 文件为当前 branchName（在 start API 中处理）",
-        "Typecheck passes",
-        "Verify in browser using dev-browser skill",
-        "E2E 验证：1) 准备一个有 progress.txt（含实质内容）和 .last-branch（值为旧分支名）的项目，prd.json 的 branchName 与 .last-branch 不同 2) 点击启动 Ralph，确认弹出归档确认 Modal 3) 点击 '归档并启动'，确认 archive/ 目录下生成归档文件夹，progress.txt 被重置 4) Ralph 正常启动"
-      ],
-      "priority": 14,
-      "passes": true,
-      "notes": "放在 Ralph Runner（US-015）之前实现，基于当前 processManager.start() 逻辑。US-015 替换引擎后，归档检查逻辑在 page.tsx handleStart 中，不受引擎替换影响（它是在调用 start API 之前执行的前置检查）。归档目录格式与 ralph.sh 一致。"
-    },
-    {
-      "id": "US-015",
-      "title": "Ralph Runner 引擎 - Node.js 替代 ralph.sh",
-      "description": "As a developer, I need a Node.js iteration engine to replace ralph.sh so that Ralph output can be streamed in real-time with structured events.",
-      "acceptanceCriteria": [
-        "创建 src/lib/ralph-runner.ts 新模块，导出 RalphRunner 类（普通类，非单例，每次启动 new 一个实例）",
-        "start(projectPath: string, maxIterations: number) 方法启动迭代循环",
-        "迭代循环逻辑：1) 读取 {projectPath}/scripts/ralph/prd.json 2) 找到最高优先级且 passes===false 的 story 3) spawn claude 执行 4) 等待进程退出 5) 重新读取 prd.json 检查是否有 story 变为 passes:true 6) 如果所有 story 都 passes:true 则停止 7) 否则继续下一次迭代",
-        "claude 命令：spawn('claude', ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--dangerously-skip-permissions'], { cwd: projectPath })",
-        "prompt 内容为简短指令：'按照 scripts/ralph/CLAUDE.md 的指示，读取 scripts/ralph/prd.json 并完成下一个 passes: false 的 user story。完成后更新 prd.json 和 progress.txt。'（claude 在 cwd 下会自动加载项目的 CLAUDE.md）",
-        "最大迭代次数限制：达到 maxIterations 后停止",
-        "回调接口：onIterationStart(iteration, storyId, storyTitle)、onStreamEvent(event)、onIterationEnd(iteration, success)、onComplete(allDone)、onProgressUpdate(progress)",
-        "onProgressUpdate 在每次迭代结束后读取最新 prd.json 并推送 { project, description, stories, completed, total }",
-        "stop() 方法：设置停止标志 + kill 当前 claude 子进程",
-        "Typecheck passes",
-        "集成验证：在测试脚本中 new RalphRunner()，调用 start() 对一个有 prd.json（至少 1 个 passes:false story）的测试项目执行，确认：1) onIterationStart 被调用且 storyId 正确 2) onStreamEvent 收到多个事件 3) 迭代结束后 prd.json 中对应 story 的 passes 变为 true 4) onComplete 被调用"
-      ],
-      "priority": 15,
-      "passes": true,
-      "notes": "RalphRunner 是普通类，每次启动创建新实例，由 ProcessManager 持有引用。不使用 globalThis 单例（单例是 ProcessManager 的职责）。claude 在 projectPath 下运行时会自动发现并加载该目录的 CLAUDE.md（包括 scripts/ralph/CLAUDE.md），所以 prompt 不需要传入 CLAUDE.md 内容。"
-    },
-    {
-      "id": "US-016",
-      "title": "ProcessManager 集成 Ralph Runner",
-      "description": "As a developer, I need ProcessManager to use RalphRunner so the existing start/stop APIs work with the new engine.",
-      "acceptanceCriteria": [
-        "修改 src/lib/process-manager.ts 的 start() 方法：创建 RalphRunner 实例并调用 runner.start()，不再 spawn ralph.sh",
-        "InternalTask 类型中 process 字段改为 runner: RalphRunner | null",
-        "RalphRunner 回调集成：onStreamEvent → 广播 { type: 'stream-event', event, timestamp }（与 Claude 对话 WebSocket 格式一致，前端 stream-parser 可无差别处理）；onIterationStart → 广播 { type: 'iteration-start', iteration, storyId, storyTitle, timestamp }；onIterationEnd → 广播 { type: 'iteration-end', iteration, success, timestamp }；onComplete → 广播 { type: 'exit', code: 0, timestamp } 并更新状态；onProgressUpdate → 广播 { type: 'progress-update', progress, timestamp }",
-        "在 src/types/index.ts 中扩展 WsMessage type 新增 'stream-event' | 'iteration-start' | 'iteration-end' | 'progress-update'，新增对应可选字段",
-        "stop() 方法调用 runner.stop()",
-        "保留 outputBuffer 环形缓冲区（存入序列化的事件 JSON，供重连回放）",
-        "保留 subscribe/unsubscribe/broadcast 逻辑不变",
-        "POST /api/ralph/start 和 stop 路由无需修改（接口不变）",
+        "package.json 新增 @playwright/test 为 devDependency",
+        "package.json scripts 新增 test:e2e 命令（playwright test）",
+        "项目根目录新增 playwright.config.ts，配置 baseURL 为 localhost:3000，webServer 自动启动 dev server",
+        "playwright.config.ts 中 testDir 指向 e2e/",
+        "e2e/ 目录下新增 helpers.ts，导出 waitForPageReady() 等通用工具函数",
+        "e2e/ 目录下新增 smoke.spec.ts，验证首页可访问且包含 Ralph Dashboard 标题文字",
+        "npx playwright test smoke.spec.ts 通过",
         "Typecheck passes"
       ],
-      "priority": 16,
-      "passes": true,
-      "notes": "Ralph WebSocket 和 Claude 对话 WebSocket 使用相同的 stream-event 格式，前端 stream-parser.ts 的 parseStreamEvent 可以无差别处理两者。额外的 iteration-start/end 和 progress-update 是 Ralph 特有的事件类型。"
+      "passes": true
     },
     {
-      "id": "US-017",
-      "title": "TerminalOutput 升级 - 结构化事件渲染",
-      "description": "As a user, I want the Ralph terminal to show structured events (thinking, tool calls, text) like the Claude chat panel.",
+      "id": "US-101",
+      "title": "全局设计系统 — CSS 变量、字体、背景氛围",
+      "description": "建立全局设计系统：引入 Outfit + JetBrains Mono 字体，定义 CSS 变量色板（深邃 slate 基底 + 电光蓝强调），设置深色渐变背景和微妙的网格纹理，替换 bg-gray-50 浅色主题",
       "acceptanceCriteria": [
-        "重构 src/components/TerminalOutput.tsx，复用 src/lib/stream-parser.ts 的 parseStreamEvent 和 ChatBlock 类型",
-        "复用 src/components/chat/ 下的组件：ThinkingBlock、ToolCallBlock、ToolResultBlock",
-        "WebSocket 消息处理：type='stream-event' → 调用 parseStreamEvent 更新 blocks 数组并渲染；type='iteration-start' → 渲染迭代分隔线（'═══ 迭代 1/10 — US-001: Story 标题 ═══'，bg-blue-900/30 text-blue-300 text-center py-2 font-mono）；type='iteration-end' → 迭代结束标记（成功 ✓ 绿色 / 失败 ✗ 红色）；type='replay' → 批量回放历史事件",
-        "每次迭代开始时清空当前 blocks，将上一迭代 blocks 存入 completedIterations 数组保留历史渲染",
-        "保留 type='stdout'/'stderr' 的纯文本渲染作为 fallback（兼容外部 ralph.sh 启动的实例）",
-        "保留 ANSI 颜色渲染（ansi-to-html）用于纯文本 fallback",
-        "保留自动滚动逻辑",
-        "Typecheck passes",
-        "Verify in browser using dev-browser skill",
-        "E2E 验证：在 Dashboard 上选择一个有 prd.json 的项目，点击启动 Ralph，确认终端输出区域依次显示：1) 迭代分隔线（蓝色，含 story ID 和标题）2) 思考过程（灰色斜体）3) 工具调用（彩色工具名 + 摘要）4) 工具结果 5) 文本回复 6) 迭代结束标记（绿色 ✓）。同时确认 ProgressPanel 的 story 状态在迭代结束后立即更新（不等 5 秒轮询）"
+        "src/app/globals.css 在 :root 下定义至少 12 个 CSS 变量：--color-bg-primary (#0a0f1a)、--color-bg-secondary、--color-bg-glass、--color-accent (#3b82f6)、--color-success (#10b981)、--color-warning (#f59e0b)、--color-danger、--color-text-primary、--color-text-secondary、--color-text-muted、--color-border、--color-glow",
+        "src/app/layout.tsx 通过 next/font/google 引入 Outfit（权重 400/500/600/700）和 JetBrains Mono（权重 400/500），设置为 CSS 变量 --font-sans 和 --font-mono",
+        "src/app/layout.tsx body 的 className 应用 Outfit 字体和深色背景色 var(--color-bg-primary)",
+        "src/app/globals.css 包含 body::before 伪元素实现的网格纹理背景（使用 repeating-linear-gradient，网格线间距 40-60px，线色 rgba 白色透明度低于 0.05）",
+        "src/app/page.tsx 的 main 元素移除 bg-gray-50，使用 var(--color-bg-primary) 或继承 body 背景",
+        "全局样式变更不得影响 src/components/TerminalOutput.tsx 和 src/components/ChatPanel.tsx 及其子组件（src/components/chat/ 目录下）的现有样式，这些组件保持原有配色和字体不变",
+        "e2e/design-system.spec.ts 验证：body 的 computed background-color 为深色（RGB 各通道 < 30）；页面包含 --color-accent CSS 变量；无 bg-gray-50 类名残留",
+        "Typecheck passes"
       ],
-      "priority": 17,
-      "passes": true,
-      "notes": "复用 ChatPanel 的 block 渲染组件，Ralph 终端和 Claude 对话视觉体验一致。迭代分隔线是 Ralph 特有的。fallback 模式确保外部实例（source='external'）仍能显示纯文本。"
+      "passes": false
     },
     {
-      "id": "US-018",
-      "title": "实时进度推送 - ProgressPanel WebSocket 支持",
-      "description": "As a user, I want the progress panel to update instantly when a story is completed.",
+      "id": "US-102",
+      "title": "页面头部重设计 — 品牌标识与状态概览栏",
+      "description": "重新设计 Dashboard 头部区域：将简单的 h1 标题升级为包含 Ralph 品牌标识、全局状态摘要（运行中实例数）的顶栏，使用玻璃拟态效果和微妙的底部发光边框",
       "acceptanceCriteria": [
-        "修改 src/components/ProgressPanel.tsx：新增 prop taskId?: string",
-        "当 taskId 存在时，连接 WebSocket /api/ralph/ws?taskId=xxx，接收 type='progress-update' 消息时立即更新 UI",
-        "保留 5 秒轮询 GET /api/ralph/progress 作为 fallback（外部实例或 WebSocket 断开时）",
-        "story 完成时进度条动画更新（transition-all duration-500）",
-        "刚完成的 story 卡片短暂高亮闪烁（animate-pulse 持续 2 秒后恢复）",
-        "修改 src/app/page.tsx：ProgressPanel 传入 taskId prop（dashboard 实例传 runningTask.taskId，external 实例传 undefined 走轮询）",
-        "Typecheck passes",
-        "Verify in browser using dev-browser skill"
+        "src/app/page.tsx 头部区域替换为 flex 布局顶栏：左侧品牌标识区 + 右侧状态摘要区",
+        "品牌标识使用风格化 SVG 图标（内联 SVG，不引入图片文件）+ Ralph Dashboard 文字，文字使用 Outfit 字体 700 权重",
+        "右侧状态摘要显示运行中实例数量（从 instances state 中 filter status=running 计算），格式如 '2 个运行中'",
+        "顶栏容器使用 backdrop-blur-xl + bg-white/5 或 bg-slate-900/60 实现玻璃拟态",
+        "顶栏底部使用 box-shadow: 0 1px 0 0 rgba(59,130,246,0.3) 或等效 border-bottom + opacity 实现强调色发光线",
+        "顶栏使用 sticky top-0 z-30 固定在页面顶部",
+        "e2e/header.spec.ts 验证：页面包含 'Ralph Dashboard' 文字；顶栏有 backdrop-filter CSS 属性；运行中实例数为数字文本",
+        "Typecheck passes"
       ],
-      "priority": 18,
-      "passes": true,
-      "notes": "WebSocket 和轮询双通道确保可靠性。taskId 为 undefined 时纯轮询模式（与当前行为一致）。page.tsx 中 ProgressPanel 的 taskId 取自 selectedInstance：dashboard 实例传 instanceId，external 实例传 undefined。"
+      "passes": false
+    },
+    {
+      "id": "US-103",
+      "title": "InstanceList 重设计 — 指挥中心实例卡片",
+      "description": "重设计实例列表：卡片使用玻璃拟态风格，状态指示器换为脉冲光点动画，进度条升级为渐变发光效果，选中态使用强调色边框发光，增加 hover 悬浮动效",
+      "acceptanceCriteria": [
+        "src/components/InstanceList.tsx 每个卡片容器使用 bg-white/5 backdrop-blur-md border border-white/10 rounded-xl 实现玻璃拟态",
+        "运行中实例（status=running）的状态点使用 CSS @keyframes 动画：box-shadow 在 0%/100% 为 0 0 0 0 rgba(16,185,129,0.7)，50% 为 0 0 8px 4px rgba(16,185,129,0.3)",
+        "进度条使用 background: linear-gradient(90deg, var(--color-accent), var(--color-success)) + box-shadow: 0 0 6px var(--color-accent)",
+        "选中卡片使用 border-color: var(--color-accent) + box-shadow: 0 0 12px rgba(59,130,246,0.25)",
+        "卡片 hover 添加 transform: translateY(-2px) + transition: all 0.2s ease",
+        "卡片内文字颜色使用 var(--color-text-primary) 和 var(--color-text-secondary)，替换原 hardcoded 颜色",
+        "e2e/instance-list.spec.ts 验证：实例卡片可见且可点击切换选中态；选中卡片的 border-color 为蓝色系（RGB blue 通道 > 200）；卡片 hover 后 transform 包含 translateY",
+        "Typecheck passes"
+      ],
+      "passes": false
+    },
+    {
+      "id": "US-104",
+      "title": "路径输入与控制面板重设计",
+      "description": "重设计项目路径输入区域和控制面板：输入框使用深色主题边框发光效果，按钮组升级为渐变背景 + hover 动效，任务信息卡片使用玻璃拟态",
+      "acceptanceCriteria": [
+        "src/app/page.tsx 路径输入框使用 bg-white/5 border-white/10 text-white placeholder-white/30 样式，focus 时 border-color 切换为 var(--color-accent) + box-shadow: 0 0 0 3px rgba(59,130,246,0.15)",
+        "启动 Ralph 按钮使用 background: linear-gradient(135deg, #10b981, #059669) + hover 时 brightness(1.1) + active 时 scale(0.97)",
+        "停止 Ralph 按钮使用 background: linear-gradient(135deg, #ef4444, #dc2626) + 同样的 hover/active 效果",
+        "生成 PRD 按钮使用 background: linear-gradient(135deg, #8b5cf6, #7c3aed) + 同样的 hover/active 效果",
+        "任务信息卡片使用 bg-white/5 backdrop-blur border border-white/10 rounded-xl 样式，内部文字使用 CSS 变量色",
+        "迭代次数 input 使用与路径输入框一致的深色主题样式",
+        "e2e/controls.spec.ts 验证：路径输入框 focus 时 box-shadow 包含 rgba；启动按钮 background 包含 gradient；按钮 disabled 时 opacity < 1",
+        "Typecheck passes"
+      ],
+      "passes": false
+    },
+    {
+      "id": "US-105",
+      "title": "标签页切换器与主内容区外层容器重设计",
+      "description": "重设计终端/对话标签页切换器：使用下划线滑动指示器替代背景色切换，添加切换过渡动画。外层包裹容器使用边框和内阴影增强深度感，不修改 TerminalOutput 和 ChatPanel 组件内部样式",
+      "acceptanceCriteria": [
+        "src/app/page.tsx 标签按钮移除 bg-[#252525] 背景色切换方式，改为底部 2px border-bottom 指示激活态，激活色 var(--color-accent)，非激活色 transparent",
+        "标签按钮文字颜色：激活态 var(--color-text-primary)，非激活态 var(--color-text-muted)",
+        "标签底部指示条使用 transition: border-color 0.2s ease 实现平滑切换",
+        "非激活标签 hover 时 border-bottom-color 变为 var(--color-text-muted) 作为预览",
+        "终端/对话的外层 div 容器添加 border border-white/10 rounded-xl shadow-inner shadow-black/20，不修改 TerminalOutput 和 ChatPanel 组件内部任何样式",
+        "外部实例占位提示文字使用 var(--color-text-muted) 颜色",
+        "e2e/tabs.spec.ts 验证：点击 'Claude 对话' 标签后该标签 border-bottom 为蓝色系；点击 '终端输出' 后切换回来；TerminalOutput 容器内部背景色仍为 #1e1e1e 或 #0d1117（未被覆盖）",
+        "Typecheck passes"
+      ],
+      "passes": false
+    },
+    {
+      "id": "US-106",
+      "title": "ProgressPanel 重设计 — 数据可视化风格进度面板",
+      "description": "重设计进度面板：使用玻璃拟态容器，Story 完成状态使用色彩编码的进度指示，总进度使用渐变发光进度条，完成动画升级为发光脉冲效果",
+      "acceptanceCriteria": [
+        "src/components/ProgressPanel.tsx 外层容器使用 bg-white/5 backdrop-blur-md border border-white/10 rounded-xl 玻璃拟态",
+        "Story 状态使用三色编码：已通过 var(--color-success) 绿色圆点、进行中 var(--color-accent) 蓝色脉冲圆点、待定 var(--color-text-muted) 灰色圆点",
+        "总进度条使用 background: linear-gradient(90deg, var(--color-accent), var(--color-success)) + box-shadow: 0 0 8px var(--color-accent) 发光效果",
+        "Story 完成时的高亮动画使用 @keyframes：box-shadow 从 0 0 0 0 rgba(16,185,129,0.6) 渐变到 0 0 20px 4px rgba(16,185,129,0) 的脉冲效果，持续 1.5s",
+        "面板标题使用 Outfit 字体 600 权重 + var(--color-text-primary) 颜色，标题旁有 2px 宽的 var(--color-accent) 竖线装饰",
+        "面板内所有文字颜色使用 CSS 变量，无 hardcoded 灰色值残留",
+        "e2e/progress-panel.spec.ts 验证：进度面板容器有 backdrop-filter 属性；进度条的 background 包含 gradient；面板标题文字可见",
+        "Typecheck passes"
+      ],
+      "passes": false
+    },
+    {
+      "id": "US-107",
+      "title": "模态对话框重设计 — FolderPicker、PrdForm、归档确认",
+      "description": "统一重设计三个模态对话框：使用深色玻璃拟态风格，按钮与全局设计系统一致，背景遮罩使用模糊效果",
+      "acceptanceCriteria": [
+        "src/components/FolderPicker.tsx 模态容器使用 bg-slate-900/90 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl，替换原 bg-white",
+        "src/components/PrdForm.tsx 模态容器使用与 FolderPicker 相同的玻璃拟态样式",
+        "src/app/page.tsx 归档确认模态容器使用与 FolderPicker 相同的玻璃拟态样式，替换原 bg-white",
+        "三个模态的背景遮罩统一使用 bg-black/60 backdrop-blur-sm，替换原 bg-black/50 或 bg-black/40",
+        "模态内按钮样式统一：主操作按钮使用对应语义渐变（确认=蓝色渐变、危险=红色渐变、成功=绿色渐变），次要按钮使用 bg-white/10 border-white/20 hover:bg-white/15",
+        "模态内文字、输入框、标签颜色与深色主题一致（text-white、text-white/70 等）",
+        "e2e/modals.spec.ts 验证：点击浏览按钮打开 FolderPicker 模态，模态可见且背景有 backdrop-filter；模态内有关闭/取消按钮可点击关闭；关闭后模态不可见",
+        "Typecheck passes"
+      ],
+      "passes": false
+    },
+    {
+      "id": "US-108",
+      "title": "全局微交互与入场动画",
+      "description": "添加页面级入场动画和全局微交互：页面加载时各区域依次淡入，按钮点击有 scale 反馈，自定义滚动条样式限定非终端非对话区域",
+      "acceptanceCriteria": [
+        "src/app/globals.css 定义 @keyframes fadeInUp：from { opacity:0; transform:translateY(12px) } to { opacity:1; transform:translateY(0) }",
+        "src/app/globals.css 定义 @keyframes fadeIn：from { opacity:0 } to { opacity:1 }",
+        "src/app/globals.css 定义 .animate-fade-in-up 类使用 fadeInUp 动画，duration 0.5s ease-out forwards，默认 opacity:0",
+        "src/app/page.tsx 顶栏、实例列表、控制面板、主内容区分别使用 .animate-fade-in-up + animation-delay 0ms/100ms/200ms/300ms 实现依次入场",
+        "src/app/globals.css 通过 .custom-scrollbar 类定义自定义滚动条（::-webkit-scrollbar width 6px、thumb bg-white/20 rounded-full、track transparent），仅在 ProgressPanel 和 InstanceList 等非终端非对话组件上使用该类",
+        "所有 button 元素在 globals.css 中添加 transition: transform 0.1s ease; 和 active 伪类 transform: scale(0.97)",
+        "e2e/animations.spec.ts 验证：页面加载后 1s 内顶栏元素的 opacity 为 1（入场动画完成）；点击启动按钮后按钮 transform 短暂变化；TerminalOutput 内部无 .custom-scrollbar 类",
+        "Typecheck passes"
+      ],
+      "passes": false
     }
   ]
 }

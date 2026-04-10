@@ -1,211 +1,34 @@
 # Ralph Progress Log
-Started: 2026年 4月10日 星期五 20时13分54秒 CST
+Started: 2026-04-10
 ---
 
 ## Codebase Patterns
-- CLI args 在 claude-session-manager.ts 的 send() 方法中构建，格式: `claude -p <prompt> --output-format stream-json --verbose --include-partial-messages --dangerously-skip-permissions [--resume <sessionId>]`
-- WebSocket 消息类型定义在 src/types/index.ts 的 ClaudeWsMessage 接口中
-- stdout 解析使用行缓冲（stdoutRemainder）处理 JSON 流
-- 单例模式通过 globalThis 实现（避免 HMR 重建实例）
-- formatRelativeTime 公共函数在 src/lib/format-utils.ts，InstanceList 和 ChatPanel 共用
-- chat/ 子组件目录：src/components/chat/，存放 ThinkingBlock、ToolCallBlock、ToolResultBlock、DiffView 等
+- 项目使用 src/ 目录结构：src/app/（Next.js）、src/components/（前端组件）、src/lib/（后端逻辑）、src/types/（共享类型）
+- TypeScript 路径别名：@/* → src/*
+- 自定义服务器入口：src/server.ts（tsx 运行，HTTP + WebSocket 共存）
+- CLI args: claude -p <prompt> --output-format stream-json --verbose --include-partial-messages --dangerously-skip-permissions [--resume <sessionId>]
+- 单例模式通过 globalThis 实现（ProcessManager、ClaudeSessionManager）
+- formatRelativeTime 公共函数在 src/lib/format-utils.ts
+- chat/ 子组件目录：src/components/chat/（ThinkingBlock、ToolCallBlock、ToolResultBlock、DiffView）
 - ChatPanel 流式渲染：chatBlocksRef（高频更新）+ chatBlocks state（触发渲染），claude-done 时快照到 message.blocks
-- ToolResultBlock 无 isComplete 属性，区别于 ThinkingBlock/TextBlock/ToolUseBlock
 - ProcessManager 使用 RalphRunner 实例替代 ralph.sh spawn，回调通过 broadcastEvent 转发为 WsMessage
-- WsMessage type 扩展：stream-event | iteration-start | iteration-end | progress-update，附加 event/iteration/storyId/storyTitle/success/progress 可选字段
-- outputBuffer 存储序列化的 WsMessage JSON 字符串（非原始文本），供重连回放
+- WsMessage type：stream-event | iteration-start | iteration-end | progress-update | stdout | stderr | exit | replay
+- outputBuffer 存储序列化的 WsMessage JSON 字符串，供重连回放
+- ProgressPanel 支持双通道更新：WebSocket 实时推送（taskId prop）+ 5 秒轮询 fallback
+- e2e 测试使用 Playwright，配置在 playwright.config.ts，测试文件在 e2e/ 目录
+- e2e 测试使用 port 3099（通过 TEST_PORT 环境变量可配置），避免与 Docker 占用的 3000 端口冲突
+- e2e helpers：waitForPageReady() 在 e2e/helpers.ts
 ---
 
-## 2026-04-10 - US-001
-- What was implemented: US-001 已在之前的提交中实现完毕，本次迭代验证并标记为通过
-- Files changed: src/lib/claude-session-manager.ts, src/types/index.ts (已有改动)
+## 2026-04-10 - US-100
+- 安装 @playwright/test 并配置 e2e 测试环境
+- 创建 playwright.config.ts（testDir: e2e/，baseURL: localhost:3099，webServer 自动启动 dev server）
+- 创建 e2e/helpers.ts（waitForPageReady 工具函数）
+- 创建 e2e/smoke.spec.ts（验证首页可访问且包含 Ralph Dashboard 标题）
+- package.json 新增 test:e2e 脚本
+- Files changed: package.json, package-lock.json, playwright.config.ts, e2e/helpers.ts, e2e/smoke.spec.ts
 - **Learnings for future iterations:**
-  - claude-session-manager.ts 已包含 stream_event、tool_result、result 三种事件解析逻辑
-  - ClaudeWsMessage 类型已有 stream-event | tool-result，后续 story 可直接使用
-  - ChatMessage 类型已有 thinkingContent 和 stats 字段
-  - --verbose 参数必须保留，否则 stream-json 报错
----
-
-## 2026-04-10 - US-002
-- What was implemented: 创建 src/lib/stream-parser.ts 流式事件解析引擎
-- Files changed: src/lib/stream-parser.ts (新建)
-- **Learnings for future iterations:**
-  - ChatBlock 联合类型: ThinkingBlock | TextBlock | ToolUseBlock | ToolResultBlock
-  - parseStreamEvent 通过 stream index 跳过 tool_result blocks 来正确映射 content_block index
-  - input_json_delta 的 partial_json 字段直接拼接到 ToolUseBlock.input
-  - updateStats 从 ToolUseBlock 的 input JSON 中提取 file_path，Read→read, Edit→modified, Write→created
-  - SessionStats.filesChanged 使用 Map<string, "created" | "modified" | "read">，不会降级（created/modified 优先于 read）
----
-
-## 2026-04-10 - US-003
-- What was implemented: 终端风格消息布局替代气泡布局，formatRelativeTime 公共函数抽取
-- Files changed: src/components/ChatPanel.tsx (重构消息区域), src/components/InstanceList.tsx (替换内联时间函数), src/lib/format-utils.ts (新建)
-- **Learnings for future iterations:**
-  - ChatPanel 消息区域背景改为 bg-[#0d1117]（GitHub Dark 风格），消息间用 border-b border-gray-700/50 分隔
-  - User 消息使用绿色 ❯ 提示符 + font-mono，Assistant 消息使用蓝色 Claude 标签 + prose Markdown
-  - 每条消息右上角显示相对时间戳（formatRelativeTime）
-  - PRD 操作按钮和预览面板保持原有逻辑不变，只调整了外层容器位置
----
-
-## 2026-04-10 - US-004
-- What was implemented: 创建 src/components/chat/ThinkingBlock.tsx 思考过程可折叠展示组件
-- Files changed: src/components/chat/ThinkingBlock.tsx (新建)
-- **Learnings for future iterations:**
-  - chat/ 子组件目录已创建（src/components/chat/），后续 US-005、US-006、US-009 组件放这里
-  - ThinkingBlock 使用 useEffect 在 isComplete 变为 true 时自动折叠，streaming 期间默认展开
-  - 复用了 react-markdown + remark-gfm 做 Markdown 渲染，与 ChatPanel 一致
-  - prose prose-invert 类用于 Markdown 内容的暗色主题排版
----
-
-## 2026-04-10 - US-005
-- What was implemented: 创建 src/components/chat/ToolCallBlock.tsx 工具调用终端风格展示组件
-- Files changed: src/components/chat/ToolCallBlock.tsx (新建)
-- **Learnings for future iterations:**
-  - ToolCallBlock 使用 TOOL_COLORS 映射工具名到彩色样式（Bash=green, Read=blue, Edit=yellow, Write=purple, Grep=cyan, Glob=orange）
-  - getSummary 根据工具类型从 input JSON 提取摘要（Bash→command, Read→file_path, Edit→file_path+'修改', Write→file_path+'创建', Grep/Glob→pattern）
-  - 流式期间（isComplete=false）input 可能不完整，此时显示 "toolName..." 占位
-  - 参数详情默认折叠，展开后格式化为 JSON pretty-print
----
-
-## 2026-04-10 - US-006
-- What was implemented: 创建 src/components/chat/ToolResultBlock.tsx 工具结果差异化渲染组件
-- Files changed: src/components/chat/ToolResultBlock.tsx (新建)
-- **Learnings for future iterations:**
-  - ToolResultBlock 根据 toolName 差异化渲染：Bash→终端风格输出（>20行折叠），Read→代码块+文件名标签，Edit→绿色"✓ 文件已修改"，Write→绿色"✓ 文件已创建"，其他→原始代码块
-  - isError=true 时使用红色边框和红色文字
-  - 默认折叠阈值：Bash >20 行，其他 >50 行
-  - 组件通过 ml-4 pl-3 border-l-2 border-gray-600 表示与 ToolCallBlock 的从属关系
-  - toolName 由父组件传入（US-007 集成时通过 toolId 匹配 ToolUseBlock 获取）
----
-
-## 2026-04-10 - US-007
-- What was implemented: 重构 ChatPanel.tsx 集成 stream-parser.ts 和 chat/ 子组件，实现流式 block 渲染
-- Files changed: src/components/ChatPanel.tsx (重构 WebSocket 处理和消息渲染), src/types/index.ts (ChatMessage 新增 blocks 字段)
-- **Learnings for future iterations:**
-  - ChatBlock[] 使用 useRef + useState 双重管理：ref 用于高频更新（避免闭包陷阱），state 用于触发渲染
-  - ToolResultBlock 没有 isComplete 属性（与其他 block 类型不同），脉冲动画判断需排除 tool_result 类型
-  - stream-event 消息自动创建 streaming assistant message，claude-done 时将 chatBlocks 快照存入 message.blocks
-  - 降级策略：blocks 为空或不存在时走纯 Markdown 渲染路径，确保历史消息和旧格式兼容
-  - AssistantBlocks 组件抽取为独立函数组件，避免 ChatPanel 渲染函数过长
-  - findToolNameByToolId 遍历同一消息的 blocks 数组匹配 toolId，为 ToolResultBlock 提供 toolName
----
-
-## 2026-04-10 - US-008
-- What was implemented: 创建 CodeBlock 组件，为 block 代码块添加顶部工具栏（语言标签 + 复制按钮），行内代码增加 bg-gray-700/50 样式
-- Files changed: src/components/ChatPanel.tsx (新增 CodeBlock 组件，替换两处 ReactMarkdown code 渲染)
-- **Learnings for future iterations:**
-  - CodeBlock 定义在 ChatPanel.tsx 内部（非独立文件），因为它只在此文件的两处 ReactMarkdown 中使用
-  - react-markdown 的 components={{ code: CodeBlock }} 可以直接传组件引用，无需包装函数
-  - SyntaxHighlighter 的 customStyle={{ margin: 0, borderRadius: 0 }} 用于去除默认圆角，配合外层 rounded-b-lg 容器
-  - 区分 block vs inline code：block 代码有 className='language-xxx'，inline 没有
-  - 复制功能使用 navigator.clipboard.writeText，2 秒后恢复按钮文字
----
-
-## 2026-04-10 - US-009
-- What was implemented: 创建 DiffView.tsx 组件用于 unified diff 展示，修改 ToolCallBlock.tsx 在 Edit 工具完成时渲染 DiffView 替代默认 JSON 参数展示
-- Files changed: src/components/chat/DiffView.tsx (新建), src/components/chat/ToolCallBlock.tsx (集成 DiffView)
-- **Learnings for future iterations:**
-  - DiffView 不引入 diff 库，直接将 old_string 行标红（bg-red-900/30）、new_string 行标绿（bg-green-900/30）上下展示
-  - ToolCallBlock 的 renderExpandedContent 函数在 toolName==='Edit' && isComplete 时解析 input JSON 的 old_string/new_string/file_path，解析失败降级为普通 JSON 展示
-  - DiffView 使用 table 布局确保行号对齐，overflow-x-auto 支持长行水平滚动
----
-
-## 2026-04-10 - US-010
-- What was implemented: 输入区域升级为终端风格 — 绿色 ❯ 提示符、内嵌发送按钮、Cmd/Ctrl+C 中断流式响应、Cmd/Ctrl+L 清屏、快捷键提示、发送失败重试
-- Files changed: src/components/ChatPanel.tsx (输入区域重构 + handleKeyDown 快捷键 + sendError 状态 + lastSentMessageRef 重试)
-- **Learnings for future iterations:**
-  - handleSend 中 setInput("") 在发送前执行，发送失败时 input 已清空，需用 lastSentMessageRef 保存最后发送的消息供重试使用
-  - Cmd+C 中断条件：e.metaKey || e.ctrlKey，且 !input.trim() && streaming，避免与正常复制冲突
-  - Cmd+L 清屏需同时清 messages state + chatBlocksRef + chatBlocks state
-  - textarea 内嵌按钮用 relative 容器 + absolute 按钮，textarea 右侧 pr-14 避免文字重叠
----
-
-## 2026-04-10 - US-011
-- What was implemented: 在 ChatPanel 底部（输入框上方）添加统计栏，显示会话轮数、token 用量、API 费用、工具调用次数、实时计时器和文件变更摘要
-- Files changed: src/components/ChatPanel.tsx (新增 sessionStats/turnCount/elapsedSeconds state + timer effect + stats bar UI + updateStats 集成)
-- **Learnings for future iterations:**
-  - updateStats 从 stream-parser.ts 导入，在 claude-done 时对 finalBlocks 调用，累积 toolCallCount 和 filesChanged
-  - 统计用 setSessionStats 在 claude-done 时累加 durationMs/totalCostUsd/inputTokens/outputTokens，同时用 updateStats 更新 toolCallCount 和 filesChanged
-  - elapsedSeconds 通过 setInterval 每秒递增，streaming 变为 true 时重置并启动，变为 false 时清除
-  - Cmd+L 清屏时需同时重置 sessionStats/turnCount/elapsedSeconds/filesExpanded
-  - filesChanged 是 Map<string, action>，按 created > modified > read 排序展示
----
-
-## 2026-04-10 - US-012
-- What was implemented: 创建 GET /api/claude/sessions 路由返回会话摘要列表；在 ChatPanel 左侧添加可折叠侧边栏（默认折叠，展开 240px）；Header 添加 ☰ 切换按钮；当前活跃会话高亮（bg-blue-900/30 + border-l-blue-500）；点击切换会话通过 onSessionChange 回调通知 page.tsx 更新 claudeSessionId
-- Files changed: src/app/api/claude/sessions/route.ts (新建), src/components/ChatPanel.tsx (添加 sidebar + onSessionChange prop), src/app/page.tsx (传入 onSessionChange 回调)
-- **Learnings for future iterations:**
-  - ChatPanel 外层改为 flex 横向布局：sidebar（flex-shrink-0）+ 主聊天区域（flex-1）
-  - sidebar 使用 transition-all duration-200 + width 控制展开/折叠动画
-  - 会话列表在 sidebar 打开时 fetch，每 10s 刷新一次，sidebar 关闭时清除 interval
-  - SessionSummary 包含 projectName（从 projectPath 最后一级目录名提取）、messageCount、lastMessage（最后一条 user 消息前 50 字符）
-  - 切换会话时 sessionId 变化会触发 ChatPanel 内部的 history 加载 useEffect，自动清空旧消息并加载新会话历史
----
-
-## 2026-04-10 - US-013
-- What was implemented: PRD 操作栏从消息内嵌改为底部固定操作栏（输入框上方、统计栏下方），PRD 检测改为在 claude-done 事件后从最终消息中检测
-- Files changed: src/components/ChatPanel.tsx (移除 per-message PRD 按钮，新增底部固定 PRD bar + 预览面板 + 保存/关闭按钮)
-- **Learnings for future iterations:**
-  - PRD 检测通过 setDetectedPrd 在 claude-done handler 中设置，多次检测到 PRD 时自动替换为最新的
-  - PRD bar 使用 detectedPrd state 控制显示，关闭按钮设置 setDetectedPrd(null)
-  - Cmd+L 清屏时需同时清除 detectedPrd 和 prdPreviewOpen
-  - 旧的 per-message PRD state（previewOpen/savedMessages/savingIndex/saveError）已移除，替换为单一的 detectedPrd/prdSaved/prdSaving/prdSaveError
----
-
-## 2026-04-10 - US-014
-- What was implemented: 启动 Ralph 前归档确认 — check-archive API 检测是否需要归档、archive API 执行归档、start API 写入 .last-branch、page.tsx 添加确认 Modal
-- Files changed: src/app/api/ralph/check-archive/route.ts (新建), src/app/api/ralph/archive/route.ts (新建), src/app/api/ralph/start/route.ts (添加 .last-branch 写入), src/app/page.tsx (添加归档确认 Modal + handleStart 前置检查)
-- **Learnings for future iterations:**
-  - check-archive 通过比较 .last-branch 文件与 prd.json 的 branchName 判断是否需要归档
-  - archive 路由将 prd.json 和 progress.txt 复制到 archive/{YYYY-MM-DD}-{branchName}/ 目录，然后重置 progress.txt
-  - branchName 中的 / 在归档目录名中替换为 -（safeBranchName）
-  - handleStart 拆分为 doStart（实际启动）和 handleStart（前置归档检查），Modal 回调调用 doStart
-  - archiveModal state 用 type 字段区分 "needsArchive"（不同分支）和 "continueProgress"（同分支有进度）两种提示
----
-
-## 2026-04-10 - US-015
-- What was implemented: 创建 src/lib/ralph-runner.ts — RalphRunner 类，Node.js 替代 ralph.sh 的迭代引擎
-- Files changed: src/lib/ralph-runner.ts (新建)
-- **Learnings for future iterations:**
-  - RalphRunner 是普通类（非单例），每次启动 new 一个实例，由 ProcessManager 持有引用
-  - start(projectPath, maxIterations) 是异步方法，内部循环：读 prd.json → 找最高优先级 passes:false story → spawn claude → 等待退出 → 重读 prd.json 检查进度
-  - claude 命令使用 stream-json + verbose + include-partial-messages + dangerously-skip-permissions
-  - stdout 使用行缓冲（stdoutRemainder）解析 JSON 流，与 claude-session-manager.ts 模式一致
-  - 回调接口：onIterationStart、onStreamEvent、onIterationEnd、onComplete、onProgressUpdate
-  - stop() 通过设置 stopped 标志 + kill 子进程组实现
-  - handleStreamLine 将 stream_event 的 event 字段通过 onStreamEvent 转发，result 事件也转发（附加 type: ralph_result）
----
-
-## 2026-04-10 - US-016
-- What was implemented: ProcessManager 集成 RalphRunner，替代 ralph.sh spawn 逻辑
-- Files changed: src/lib/process-manager.ts (重写), src/types/index.ts (扩展 WsMessage 类型)
-- **Learnings for future iterations:**
-  - InternalTask.runner 替代了 InternalTask.process（ChildProcess），stop() 调用 runner.stop()
-  - RalphRunner 回调通过 broadcastEvent 统一处理：序列化到 outputBuffer + broadcast 到 subscribers
-  - stream-event 格式与 Claude 对话 WebSocket 一致，前端 stream-parser 可无差别处理
-  - runner.start() 是 async 方法，通过 .catch() 处理异常并广播 exit 事件
-  - POST /api/ralph/start 和 stop 路由接口不变，无需修改
----
-
-## 2026-04-10 - US-017
-- What was implemented: 重构 TerminalOutput.tsx，复用 stream-parser.ts 和 chat/ 子组件实现结构化事件渲染
-- Files changed: src/components/TerminalOutput.tsx (重写)
-- **Learnings for future iterations:**
-  - TerminalOutput 使用 RenderItem 联合类型（iteration-start | iteration-end | blocks | text）管理渲染内容
-  - 每次迭代开始（iteration-start）时将当前 blocks 快照到 items 数组，然后清空重新累积
-  - BlocksRenderer 组件复用 ChatPanel 的 AssistantBlocks 模式：按 block 类型分发到 ThinkingBlock/ToolCallBlock/ToolResultBlock
-  - replay 消息中 lines 是序列化的 WsMessage JSON 字符串，需要逐行解析重建 RenderItem 数组
-  - 保留 stdout/stderr 文本行 + ANSI 颜色渲染作为 fallback（兼容外部 ralph.sh 启动的实例）
-  - currentBlocksRef + currentBlocks state 双重管理模式与 ChatPanel 一致
----
-
-## 2026-04-10 - US-018
-- What was implemented: ProgressPanel 新增 WebSocket 实时进度推送支持，story 完成时高亮动画
-- Files changed: src/components/ProgressPanel.tsx (新增 taskId prop + WebSocket 连接 + 完成高亮), src/app/page.tsx (传入 taskId prop)
-- **Learnings for future iterations:**
-  - ProgressPanel 通过 taskId 连接 /api/ralph/ws WebSocket，监听 progress-update 消息实时更新 UI
-  - WebSocket 连接时轮询间隔从 5s 放宽到 10s 作为 fallback
-  - applyProgressUpdate 统一处理 WebSocket 和轮询数据，通过 prevPassedRef 对比检测新完成的 story
-  - recentlyCompleted Set + 2 秒 setTimeout 实现 story 卡片 animate-pulse 高亮效果
-  - external 实例 taskId 传 undefined，走纯轮询模式（与原行为一致）
+  - 本机 port 3000 被 Docker 占用，e2e 测试需使用不同端口（默认 3099）
+  - Playwright webServer 的 reuseExistingServer 在非 CI 环境下为 true，会复用已存在的服务器
+  - Next.js client component 渲染需要等 networkidle，getByText 需要足够的 timeout
 ---
