@@ -44,6 +44,12 @@ export interface SessionInfo {
   createdAt: number;
 }
 
+export interface ClaudeWsMessage {
+  type: "claude-stdout" | "claude-done" | "claude-error";
+  data?: string;
+  timestamp: number;
+}
+
 export interface DirectoryItem {
   name: string;
   type: "directory";

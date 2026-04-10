@@ -1,6 +1,9 @@
 import { spawn, ChildProcess } from "node:child_process";
 import { v4 as uuidv4 } from "uuid";
-import type { ChatMessage, SessionInfo } from "@/types";
+import type { WebSocket } from "ws";
+import type { ChatMessage, ClaudeWsMessage, SessionInfo } from "@/types";
+
+const MAX_WS_BUFFER = 500;
 
 interface InternalSession {
   sessionId: string;
@@ -11,6 +14,8 @@ interface InternalSession {
   createdAt: number;
   currentProcess: ChildProcess | null;
   outputBuffer: string;
+  wsOutputBuffer: ClaudeWsMessage[];
+  subscribers: Set<WebSocket>;
 }
 
 class ClaudeSessionManager {
@@ -26,6 +31,8 @@ class ClaudeSessionManager {
       createdAt: Date.now(),
       currentProcess: null,
       outputBuffer: "",
+      wsOutputBuffer: [],
+      subscribers: new Set(),
     };
     this.sessions.set(sessionId, session);
     return sessionId;
@@ -66,6 +73,7 @@ class ClaudeSessionManager {
 
     session.status = "busy";
     session.outputBuffer = "";
+    session.wsOutputBuffer = [];
 
     const child = spawn("claude", args, {
       cwd: session.projectPath,
@@ -76,25 +84,23 @@ class ClaudeSessionManager {
 
     child.stdout?.on("data", (data: Buffer) => {
       const text = data.toString();
-      // Parse stream-json: each line is a JSON object
       const lines = text.split("\n").filter((line) => line.trim());
       for (const line of lines) {
         try {
           const parsed = JSON.parse(line);
-          // Extract session ID from init message
           if (parsed.type === "system" && parsed.session_id) {
             session.claudeSessionId = parsed.session_id;
           }
-          // Extract text content from assistant messages
           if (parsed.type === "content_block_delta" && parsed.delta?.text) {
-            session.outputBuffer += parsed.delta.text;
+            const deltaText = parsed.delta.text as string;
+            session.outputBuffer += deltaText;
             const lastMsg = session.messages[session.messages.length - 1];
             if (lastMsg.role === "assistant") {
               lastMsg.content = session.outputBuffer;
               lastMsg.status = "streaming";
             }
+            this.broadcast(session, { type: "claude-stdout", data: deltaText, timestamp: Date.now() });
           }
-          // Handle result message (final text)
           if (parsed.type === "result" && parsed.result) {
             session.outputBuffer = parsed.result;
             const lastMsg = session.messages[session.messages.length - 1];
@@ -103,14 +109,14 @@ class ClaudeSessionManager {
             }
           }
         } catch {
-          // Not valid JSON, accumulate as raw text
           session.outputBuffer += line;
+          this.broadcast(session, { type: "claude-stdout", data: line, timestamp: Date.now() });
         }
       }
     });
 
     child.stderr?.on("data", () => {
-      // Ignore stderr for now
+      // Ignore stderr
     });
 
     child.on("close", () => {
@@ -123,9 +129,10 @@ class ClaudeSessionManager {
           lastMsg.content = session.outputBuffer;
         }
       }
+      this.broadcast(session, { type: "claude-done", timestamp: Date.now() });
     });
 
-    child.on("error", () => {
+    child.on("error", (err) => {
       session.status = "idle";
       session.currentProcess = null;
       const lastMsg = session.messages[session.messages.length - 1];
@@ -133,6 +140,7 @@ class ClaudeSessionManager {
         lastMsg.status = "done";
         lastMsg.content = lastMsg.content || "Error: Failed to start Claude process";
       }
+      this.broadcast(session, { type: "claude-error", data: err.message, timestamp: Date.now() });
     });
 
     return { success: true };
@@ -163,6 +171,44 @@ class ClaudeSessionManager {
     return { success: true };
   }
 
+  subscribe(sessionId: string, ws: WebSocket): boolean {
+    const session = this.sessions.get(sessionId);
+    if (!session) return false;
+
+    // Replay buffered output for new connections
+    for (const msg of session.wsOutputBuffer) {
+      if (ws.readyState === 1) {
+        ws.send(JSON.stringify(msg));
+      }
+    }
+
+    session.subscribers.add(ws);
+    return true;
+  }
+
+  unsubscribe(sessionId: string, ws: WebSocket): void {
+    const session = this.sessions.get(sessionId);
+    if (session) {
+      session.subscribers.delete(ws);
+    }
+  }
+
+  private broadcast(session: InternalSession, message: ClaudeWsMessage): void {
+    session.wsOutputBuffer.push(message);
+    if (session.wsOutputBuffer.length > MAX_WS_BUFFER) {
+      session.wsOutputBuffer = session.wsOutputBuffer.slice(-MAX_WS_BUFFER);
+    }
+
+    const data = JSON.stringify(message);
+    for (const ws of session.subscribers) {
+      if (ws.readyState === 1) {
+        ws.send(data);
+      } else {
+        session.subscribers.delete(ws);
+      }
+    }
+  }
+
   getSession(sessionId: string): SessionInfo | null {
     const session = this.sessions.get(sessionId);
     if (!session) return null;
@@ -184,11 +230,11 @@ class ClaudeSessionManager {
       createdAt: session.createdAt,
     }));
   }
-
-  getInternalSession(sessionId: string): InternalSession | undefined {
-    return this.sessions.get(sessionId);
-  }
 }
 
-// Singleton instance
-export const claudeSessionManager = new ClaudeSessionManager();
+// Singleton instance — use globalThis to ensure the same instance is shared
+const globalKey = "__claude_session_manager__";
+
+export const claudeSessionManager: ClaudeSessionManager =
+  ((globalThis as Record<string, unknown>)[globalKey] as ClaudeSessionManager) ??
+  (((globalThis as Record<string, unknown>)[globalKey] = new ClaudeSessionManager()) as ClaudeSessionManager);
