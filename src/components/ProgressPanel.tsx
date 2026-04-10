@@ -148,7 +148,7 @@ export default function ProgressPanel({
   return (
     <div
       data-testid="progress-panel"
-      className="w-80 shrink-0 overflow-y-auto rounded-xl border"
+      className="w-80 shrink-0 overflow-y-auto rounded-xl border custom-scrollbar"
       style={{
         background: "rgba(255, 255, 255, 0.05)",
         backdropFilter: "blur(12px)",

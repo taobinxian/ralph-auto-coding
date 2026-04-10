@@ -293,7 +293,7 @@ export default function Home() {
     <main className="min-h-screen">
       {/* Header Bar */}
       <header
-        className="sticky top-0 z-30 flex items-center justify-between px-8 py-4 backdrop-blur-xl"
+        className="sticky top-0 z-30 flex items-center justify-between px-8 py-4 backdrop-blur-xl animate-fade-in-up"
         style={{
           backgroundColor: "rgba(15, 23, 42, 0.6)",
           boxShadow: "0 1px 0 0 rgba(59,130,246,0.3)",
@@ -338,6 +338,7 @@ export default function Home() {
       <div className="p-8">
 
       {/* Instance List */}
+      <div className="animate-fade-in-up" style={{ animationDelay: "100ms" }}>
       <InstanceList
         instances={instances}
         selectedId={selectedInstanceId}
@@ -359,9 +360,10 @@ export default function Home() {
           fetchInstances();
         }}
       />
+      </div>
 
       {/* Path Input Section */}
-      <div className="mb-8 max-w-2xl" data-testid="path-input-section">
+      <div className="mb-8 max-w-2xl animate-fade-in-up" data-testid="path-input-section" style={{ animationDelay: "200ms" }}>
         <label htmlFor="project-path" className="block text-sm font-medium mb-2" style={{ color: "var(--color-text-secondary)" }}>
           项目路径
         </label>
@@ -550,7 +552,7 @@ export default function Home() {
 
       {/* Main content area with progress panel + terminal/chat */}
       {(isFullyValid || selectedInstanceId !== null) ? (
-        <div className="flex gap-6" style={{ height: "calc(100vh - 320px)" }}>
+        <div className="flex gap-6 animate-fade-in-up" style={{ height: "calc(100vh - 320px)", animationDelay: "300ms" }}>
           {progressPath && (
             <ProgressPanel
               projectPath={progressPath}

@@ -7,9 +7,10 @@ interface InstanceListProps {
   instances: RalphInstance[];
   selectedId: string | null;
   onSelect: (instanceId: string) => void;
+  onKill?: (instance: RalphInstance) => void;
 }
 
-export default function InstanceList({ instances, selectedId, onSelect }: InstanceListProps) {
+export default function InstanceList({ instances, selectedId, onSelect, onKill }: InstanceListProps) {
   if (instances.length === 0) {
     return (
       <div className="mb-6 text-sm" style={{ color: "var(--color-text-muted)" }}>
@@ -19,7 +20,7 @@ export default function InstanceList({ instances, selectedId, onSelect }: Instan
   }
 
   return (
-    <div className="mb-6 flex gap-3 overflow-x-auto pb-2" data-testid="instance-list">
+    <div className="mb-6 flex gap-3 overflow-x-auto pb-2 custom-scrollbar" data-testid="instance-list">
       {instances.map((instance) => {
         const projectName = instance.projectPath.split("/").pop() || instance.projectPath;
         const isSelected = instance.instanceId === selectedId;
@@ -50,8 +51,22 @@ export default function InstanceList({ instances, selectedId, onSelect }: Instan
               e.currentTarget.style.transform = "translateY(0)";
             }}
           >
-            {/* Project name + status dot */}
+            {/* Project name + status dot + kill button */}
             <div className="mb-2 flex items-center gap-2">
+              {instance.status === "running" && onKill && (
+                <span
+                  role="button"
+                  title="终止实例"
+                  className="flex-shrink-0 rounded p-0.5 text-[10px] leading-none hover:bg-red-500/20 transition-colors cursor-pointer"
+                  style={{ color: "var(--color-danger, #ef4444)" }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onKill(instance);
+                  }}
+                >
+                  ✕
+                </span>
+              )}
               <span
                 className="h-2.5 w-2.5 flex-shrink-0 rounded-full"
                 data-testid="status-dot"
