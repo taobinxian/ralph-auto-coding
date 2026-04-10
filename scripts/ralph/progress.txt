@@ -118,3 +118,21 @@
   - outputBuffer（环形缓冲区 1000 行）在任务结束后保留，供页面刷新重连使用
   - WsMessage 类型已从 process-manager.ts 导出，前端 US-008 可复用
 ---
+
+## 2026-04-10 - US-008
+- 创建 app/components/TerminalOutput.tsx 终端输出组件
+- 深色背景 (#1e1e1e)、等宽字体、仿真终端标题栏（红黄绿按钮）
+- 任务运行时自动连接 WebSocket，接收 stdout/stderr 实时追加显示
+- 使用 ansi-to-html 库渲染 ANSI 颜色码为彩色 HTML
+- 支持自动滚动到底部；用户手动上滚时暂停自动滚动，滚回底部后恢复
+- 无运行任务时显示"等待 Ralph 启动..."空状态提示
+- 任务结束后显示"--- Ralph 执行完毕 (exit code: X) ---"
+- 支持 replay 消息，页面刷新后可接收历史输出
+- 更新 page.tsx 布局：进度面板 + 终端组件并排显示
+- Files changed: app/components/TerminalOutput.tsx, app/page.tsx, package.json, package-lock.json
+- **Learnings for future iterations:**
+  - ansi-to-html 库自带 TypeScript 类型定义，无需额外安装 @types
+  - TerminalOutput 组件通过 taskId prop 控制连接，taskId 为 null 时显示空状态
+  - WebSocket 连接在 taskId 变化时自动重连，使用 useEffect cleanup 关闭旧连接
+  - dangerouslySetInnerHTML 用于渲染 ansi-to-html 的 HTML 输出，注意数据来源为服务端进程输出
+---

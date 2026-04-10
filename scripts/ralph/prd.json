@@ -152,7 +152,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 8,
-      "passes": false,
+      "passes": true,
       "notes": "暂不使用 xterm.js（太重），先用 ansi-to-html + div 滚动方案实现 MVP。"
     },
     {
