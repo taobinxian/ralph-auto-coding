@@ -92,3 +92,18 @@ Started: 2026-04-10
   - onFocus/onBlur 直接操作 style 是在深色主题中实现 focus 发光的可靠方式（避免 Tailwind focus: 与行内样式冲突）
   - data-testid 属性持续用于 e2e 测试定位（start-button、stop-button、prd-button、task-info-card）
 ---
+
+## 2026-04-10 - US-105
+- 重设计标签页切换器：移除 bg-[#252525] 和 bg-gray-200 背景色切换，改为底部 2px border-bottom 指示器
+- 激活态使用 var(--color-accent) 蓝色下划线 + var(--color-text-primary) 文字色
+- 非激活态 transparent 下划线 + var(--color-text-muted) 文字色，hover 时显示 muted 下划线预览
+- transition-all duration-200 实现平滑切换
+- 终端/对话外层容器添加 rounded-xl border border-white/10 shadow-inner shadow-black/20 overflow-hidden
+- 外部实例占位提示文字改用 var(--color-text-muted)
+- e2e/tabs.spec.ts 5 个测试：蓝色下划线、切换回来、容器样式、无旧类残留、inactive muted 色
+- Files changed: src/app/page.tsx, e2e/tabs.spec.ts
+- **Learnings for future iterations:**
+  - onMouseEnter/onMouseLeave 配合 style 操作实现 hover 效果，与 inline style 的 borderBottomColor 不冲突
+  - 外层容器使用 overflow-hidden 确保子组件圆角不溢出
+  - data-testid 用于 tab-switcher、tab-terminal、tab-chat、content-container
+---

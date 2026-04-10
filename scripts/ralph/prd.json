@@ -97,7 +97,7 @@
         "e2e/tabs.spec.ts 验证：点击 'Claude 对话' 标签后该标签 border-bottom 为蓝色系；点击 '终端输出' 后切换回来；TerminalOutput 容器内部背景色仍为 #1e1e1e 或 #0d1117（未被覆盖）",
         "Typecheck passes"
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "US-106",
