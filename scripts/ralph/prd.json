@@ -1,0 +1,177 @@
+{
+  "project": "RalphDashboard",
+  "branchName": "ralph/dashboard-mvp",
+  "description": "Ralph Claude Code Dashboard - Web界面管理和监控Ralph自主编程循环，支持项目路径选择、一键触发执行、实时终端输出和结构化进度展示",
+  "userStories": [
+    {
+      "id": "US-001",
+      "title": "Next.js项目脚手架初始化",
+      "description": "As a developer, I need the project scaffolding so that all subsequent stories have a foundation to build on.",
+      "acceptanceCriteria": [
+        "在项目根目录初始化 Next.js 15 + TypeScript + App Router（保留现有 scripts/、.claude/、setup-ralph.sh 等文件不被覆盖）",
+        "安装核心依赖：next, react, react-dom, typescript, tailwindcss",
+        "安装运行时依赖：ws（WebSocket库）、uuid（任务ID生成）",
+        "安装开发依赖：@types/ws、@types/uuid",
+        "配置 Tailwind CSS（tailwind.config.ts + globals.css）",
+        "创建 app/layout.tsx 根布局，包含基础 HTML 结构和全局样式",
+        "创建 app/page.tsx 占位页面，显示 'Ralph Dashboard' 标题",
+        "package.json 中 dev 脚本绑定 0.0.0.0（如 next dev -H 0.0.0.0）以支持局域网访问",
+        "运行 npm run build 成功，无报错",
+        "Typecheck passes"
+      ],
+      "priority": 1,
+      "passes": false,
+      "notes": "项目根目录已有 scripts/ralph/、.claude/skills/、setup-ralph.sh、.gitignore 等文件，初始化时必须保留这些文件。"
+    },
+    {
+      "id": "US-002",
+      "title": "路径校验API",
+      "description": "As a user, I need the backend to validate my project path so that I know if it's ready for Ralph execution.",
+      "acceptanceCriteria": [
+        "创建 POST /api/validate-path 路由处理器（app/api/validate-path/route.ts）",
+        "接收 JSON body: { path: string }",
+        "校验逻辑按顺序检查：1)路径是否存在 2)是否为目录 3)是否为git仓库（检查.git目录） 4)是否存在scripts/ralph/ralph.sh 5)是否存在scripts/ralph/prd.json",
+        "单独检查 claude CLI 是否可用（执行 which claude）",
+        "返回 JSON: { valid: boolean, checks: { exists: boolean, isDirectory: boolean, isGitRepo: boolean, hasRalphSh: boolean, hasPrdJson: boolean, claudeAvailable: boolean }, error?: string }",
+        "对路径做基本安全校验：必须为绝对路径、不包含 .. 路径遍历",
+        "Typecheck passes"
+      ],
+      "priority": 2,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-003",
+      "title": "路径输入与校验UI组件",
+      "description": "As a user, I want to input a project path and see validation results so that I know if the path is ready for Ralph.",
+      "acceptanceCriteria": [
+        "在 app/page.tsx 顶部创建路径输入区域：文本输入框 + '校验' 按钮",
+        "输入路径后点击校验（或输入防抖500ms自动触发），调用 POST /api/validate-path",
+        "校验通过：输入框右侧显示绿色勾号图标",
+        "校验失败：输入框下方显示红色错误信息，具体说明哪项检查未通过（如：'路径不存在'、'非Git仓库'、'缺少 scripts/ralph/prd.json'）",
+        "claude CLI 不可用时显示黄色警告：'未检测到 claude CLI，请先安装 Claude Code'",
+        "校验全部通过后，'启动 Ralph' 按钮变为可点击状态（此阶段按钮仅展示，无实际功能）",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 3,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-004",
+      "title": "进程管理器与start/stop/status API",
+      "description": "As a developer, I need a process manager to spawn, track, and kill Ralph processes so that the frontend can control execution.",
+      "acceptanceCriteria": [
+        "创建 lib/process-manager.ts 单例模块",
+        "ProcessManager 维护一个 Map<taskId, TaskInfo>，TaskInfo 包含：taskId、projectPath、pid、startTime、status（running/stopped/completed）、子进程引用",
+        "start(projectPath, maxIterations) 方法：使用 child_process.spawn 在 projectPath 目录下执行 scripts/ralph/ralph.sh --tool claude <maxIterations>，返回 taskId",
+        "stop(taskId) 方法：通过 process.kill(-pid) 终止进程组（负号确保杀死子进程树）",
+        "getAll() 方法：返回所有任务状态列表",
+        "子进程结束时自动更新 status 为 completed 或 stopped",
+        "创建 POST /api/ralph/start 路由：接收 { projectPath: string, maxIterations?: number }，返回 { taskId: string }",
+        "创建 POST /api/ralph/stop 路由：接收 { taskId: string }，返回 { success: boolean }",
+        "创建 GET /api/ralph/status 路由：返回 { tasks: TaskInfo[] }",
+        "进程启动时使用 setsid 或 detached:true + process group，确保可整组终止",
+        "Typecheck passes"
+      ],
+      "priority": 4,
+      "passes": false,
+      "notes": "ralph.sh 检测 COMPLETE 信号后会自行退出，ProcessManager 只需要监听 close 事件更新状态即可。"
+    },
+    {
+      "id": "US-005",
+      "title": "启动与停止控制UI",
+      "description": "As a user, I want start/stop buttons so that I can control Ralph execution from the browser.",
+      "acceptanceCriteria": [
+        "路径校验通过后，显示控制区域：迭代次数输入框（默认10）+ '启动 Ralph' 绿色按钮",
+        "点击启动后调用 POST /api/ralph/start，按钮变为红色 '停止 Ralph' + 显示 '执行中...' 状态",
+        "点击停止后调用 POST /api/ralph/stop，按钮恢复为绿色 '启动 Ralph'",
+        "页面加载时调用 GET /api/ralph/status，如有正在运行的任务则自动显示为执行中状态",
+        "执行中时显示当前任务 ID 和启动时间",
+        "Ralph 自然完成后（子进程退出），通过轮询 status API（每3秒）检测状态变化，自动恢复为可启动状态",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 5,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-006",
+      "title": "进度API与进度面板UI",
+      "description": "As a user, I want to see which user stories are completed so that I can track Ralph's progress at a glance.",
+      "acceptanceCriteria": [
+        "创建 GET /api/ralph/progress 路由：接收 query param path，读取 <path>/scripts/ralph/prd.json，返回 { project, description, stories: [{ id, title, passes }], completed: number, total: number }",
+        "prd.json 不存在或解析失败时返回 { error: string }",
+        "在页面左侧创建进度面板组件（固定宽度 320px）",
+        "显示项目名称和描述",
+        "每个用户故事渲染为一张卡片：显示 ID、标题、状态徽章（绿色'完成' / 灰色'待处理'）",
+        "面板顶部显示总体进度条和完成比例文字（如 '2/6 完成'）",
+        "每 5 秒轮询 progress API 更新状态",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 6,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-007",
+      "title": "WebSocket服务端搭建",
+      "description": "As a developer, I need a WebSocket server integrated with the process manager so that stdout can be streamed to clients.",
+      "acceptanceCriteria": [
+        "创建 server.ts 自定义服务器（使用 next + http + ws 库）",
+        "WebSocket 端点路径：/api/ralph/ws，通过 query param taskId 指定任务",
+        "ProcessManager 的 start() 方法中，监听子进程 stdout/stderr 的 data 事件，对每个 taskId 维护订阅者列表",
+        "新数据到达时，广播给该 taskId 的所有 WebSocket 连接",
+        "WebSocket 连接关闭时自动从订阅者列表中移除",
+        "子进程结束时向所有订阅者发送 { type: 'exit', code: number } 消息",
+        "更新 package.json 的 dev/start 脚本使用自定义 server（如 tsx server.ts）",
+        "确保 Next.js 的 HTTP 路由和 WebSocket 在同一端口（3000）共存",
+        "Typecheck passes"
+      ],
+      "priority": 7,
+      "passes": false,
+      "notes": "WebSocket 消息格式：{ type: 'stdout' | 'stderr' | 'exit', data: string, timestamp: number }"
+    },
+    {
+      "id": "US-008",
+      "title": "终端输出UI组件",
+      "description": "As a user, I want a terminal-like panel showing Ralph's live output so that I can see exactly what it's doing.",
+      "acceptanceCriteria": [
+        "在页面右侧（进度面板右边）创建终端输出组件，占满剩余宽度",
+        "深色背景（#1e1e1e）、等宽字体（Menlo/Monaco/monospace）、浅色文字",
+        "当有正在运行的任务时，自动连接 WebSocket（ws://host:3000/api/ralph/ws?taskId=xxx）",
+        "接收到 stdout/stderr 消息后追加到输出区域",
+        "支持基本 ANSI 颜色码渲染（使用 ansi-to-html 库或类似方案将 ANSI 转为带颜色的 HTML）",
+        "输出区域自动滚动到底部；用户手动上滚时暂停自动滚动，滚到底部后恢复",
+        "无运行任务时显示空状态提示：'等待 Ralph 启动...'",
+        "任务结束后在底部显示 '--- Ralph 执行完毕 (exit code: X) ---'",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 8,
+      "passes": false,
+      "notes": "暂不使用 xterm.js（太重），先用 ansi-to-html + div 滚动方案实现 MVP。"
+    },
+    {
+      "id": "US-009",
+      "title": "输出缓冲区与页面重连恢复",
+      "description": "As a user, I want to see previous output when I refresh the page so that I don't lose context.",
+      "acceptanceCriteria": [
+        "在 ProcessManager 中为每个任务维护环形缓冲区（最近 1000 行输出）",
+        "子进程 stdout/stderr 数据按行分割后存入缓冲区",
+        "WebSocket 新连接建立时，先发送 { type: 'replay', lines: string[] } 回放缓冲区中的历史输出，再切换为实时流",
+        "前端终端组件收到 replay 消息后批量渲染历史输出，然后继续接收实时消息",
+        "页面刷新后：1)调用 status API 获取运行中的任务 2)自动连接 WebSocket 3)接收历史回放 4)恢复到执行中的 UI 状态",
+        "任务结束后缓冲区保留（不立即清除），直到新任务启动或手动清除",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 9,
+      "passes": false,
+      "notes": "缓冲区仅在内存中，服务重启后丢失，这是 MVP 可接受的限制。"
+    }
+  ]
+}
