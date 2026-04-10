@@ -35,7 +35,7 @@
         "Typecheck passes"
       ],
       "priority": 2,
-      "passes": false,
+      "passes": true,
       "notes": "关键点：ralph.sh 是通过 cwd 指定 projectPath 的，命令行参数只有 '--tool claude maxIterations'，所以不能从 ps 命令行参数中解析 projectPath。getProcessCwd 辅助函数封装跨平台逻辑：Linux 用 fs.readlinkSync('/proc/PID/cwd')（同步、无子进程开销）；macOS 用 lsof -a -p PID -d cwd -Fn（-a=AND, -d cwd=只查 cwd 描述符, -Fn=只输出文件名），输出示例两行 'p1234\\nn/Users/foo/project'，取 n 开头行去掉首字符。ps -eo lstart 在两个平台上都输出完整的启动时间字符串。合并时注意 ProcessManager 中 pid 可能是 undefined（进程已退出），此时不参与 PID 匹配。"
     },
     {
@@ -51,7 +51,7 @@
         "Typecheck passes"
       ],
       "priority": 3,
-      "passes": false,
+      "passes": true,
       "notes": "与 US-002 合并到同一个 route 文件中实现。prd.json 中 userStories 数组每项有 passes: boolean 字段，用它判断完成状态。使用 fs.readFile + JSON.parse，用 try-catch 包裹单个实例的读取，确保一个失败不影响其余。"
     },
     {

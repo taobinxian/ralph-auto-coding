@@ -132,3 +132,18 @@ Started: 2026年 4月10日 星期五 18时30分12秒 CST
   - RalphInstance.status 与 TaskInfo.status 保持一致：'running' | 'completed' | 'stopped'
   - RalphInstance.pid 与 TaskInfo.pid 保持一致：number | undefined
 ---
+
+## 2026-04-10 - US-002 (instance-monitor)
+- 创建了 `src/app/api/ralph/instances/route.ts`，实现 GET 路由
+- 第一步：从 ProcessManager.getAll() 获取 Dashboard 管理的任务，构建 RalphInstance 对象（source: 'dashboard'）
+- 第二步：通过 `ps -eo pid,lstart,command` 扫描 ralph.sh 进程，过滤 grep 自身
+- 第三步：抽取 `getProcessCwd(pid)` 辅助函数，Linux 用 readlinkSync，macOS 用 lsof -a -p -d cwd -Fn
+- 第四步：合并去重，已在 ProcessManager 中的 PID 跳过，外部进程 source: 'external'
+- 同时附加了 US-003 的 progress 读取逻辑（readProgress 函数），为每个实例读取 prd.json 并计算进度
+- Files changed: `src/app/api/ralph/instances/route.ts` (new)
+- **Learnings for future iterations:**
+  - ps -eo lstart 输出格式为 "Thu Apr 10 18:30:12 2026"，可直接用 new Date() 解析
+  - lsof -a -p PID -d cwd -Fn 输出中 'n' 开头行去掉首字符即为 cwd 路径
+  - getProcessCwd 需要 try-catch，进程可能已退出或无权限
+  - 路径安全校验（isPathSafe）与 validate-path 等 API 保持一致的模式
+---
