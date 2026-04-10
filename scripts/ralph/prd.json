@@ -73,7 +73,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 4,
-      "passes": false,
+      "passes": true,
       "notes": "startTime 是毫秒时间戳（number 类型），直接用 Date.now() - startTime 计算差值。相对时间格式化：<60秒='刚刚', <60分='X分钟前', <24小时='X小时前', 否则='X天前'。"
     },
     {

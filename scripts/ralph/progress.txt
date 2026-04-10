@@ -147,3 +147,16 @@ Started: 2026年 4月10日 星期五 18时30分12秒 CST
   - getProcessCwd 需要 try-catch，进程可能已退出或无权限
   - 路径安全校验（isPathSafe）与 validate-path 等 API 保持一致的模式
 ---
+
+## 2026-04-10 - US-004 (instance-monitor)
+- 创建了 `src/components/InstanceList.tsx` 实例列表 UI 组件
+- 水平卡片列表布局（flex row, overflow-x auto），支持横向滚动
+- 每个卡片显示：项目名（从 projectPath 取最后目录名）、状态彩色圆点（running=绿/completed=蓝/stopped=灰）、PRD 进度条（completedStories/totalStories）、来源 badge（dashboard=蓝/external=橙）、相对时间
+- 选中卡片加 ring-2 ring-blue-500 高亮，空列表显示灰色提示
+- 深色主题 bg-[#2d2d2d] 与现有页面风格一致
+- Files changed: `src/components/InstanceList.tsx` (new)
+- **Learnings for future iterations:**
+  - 相对时间格式化函数：<60秒='刚刚', <60分='X分钟前', <24时='X小时前', 否则='X天前'
+  - 状态颜色映射用 Record<Status, string> 常量定义，方便复用
+  - 卡片用 button 元素实现可点击，比 div+onClick 更具语义化和可访问性
+---
