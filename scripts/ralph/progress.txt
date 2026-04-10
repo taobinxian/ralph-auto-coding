@@ -48,3 +48,15 @@ Started: 2026-04-10
   - hover:bg-gray-50 也会匹配 [class*="bg-gray-50"] 选择器，e2e 测试检查残留时需要精确匹配
   - next/font/google 的 Outfit 字体通过 variable 属性设置 CSS 变量后，需用 font-[family-name:var(--font-sans)] 应用
 ---
+
+## 2026-04-10 - US-102
+- 重设计页面头部：将 h1 标题替换为 sticky 顶栏，包含内联 SVG 品牌图标 + Ralph Dashboard 文字 + 运行中实例数
+- 顶栏使用 backdrop-blur-xl + rgba 背景实现玻璃拟态，底部 box-shadow 发光线
+- 内容区域包裹在额外的 div.p-8 中以保持 padding（header 脱离 padding 实现全宽 sticky）
+- e2e/header.spec.ts 验证 backdrop-filter、Ralph Dashboard 文字、运行中实例数格式
+- Files changed: src/app/page.tsx, e2e/header.spec.ts
+- **Learnings for future iterations:**
+  - header 使用 sticky top-0 时需要脱离 main 的 padding，因此将 p-8 从 main 移到内部 div 包裹
+  - 内联 SVG 使用 var(--color-accent) 引用 CSS 变量可保持设计系统一致性
+  - data-testid 属性方便 e2e 测试定位特定元素（如 header-bar、running-count）
+---

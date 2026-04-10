@@ -49,7 +49,7 @@
         "e2e/header.spec.ts 验证：页面包含 'Ralph Dashboard' 文字；顶栏有 backdrop-filter CSS 属性；运行中实例数为数字文本",
         "Typecheck passes"
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "US-103",
