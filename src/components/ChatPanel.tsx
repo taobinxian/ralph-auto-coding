@@ -227,6 +227,10 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
   const chatBlocksRef = useRef<ChatBlock[]>([]);
   const [chatBlocks, setChatBlocks] = useState<ChatBlock[]>([]);
 
+  // Send error state
+  const [sendError, setSendError] = useState(false);
+  const lastSentMessageRef = useRef<string>("");
+
   // PRD preview/save state per message index
   const [previewOpen, setPreviewOpen] = useState<Record<number, boolean>>({});
   const [savedMessages, setSavedMessages] = useState<Set<number>>(new Set());
@@ -440,6 +444,7 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
     setMessages((prev) => [...prev, userMessage]);
     setInput("");
     setSending(true);
+    lastSentMessageRef.current = trimmed;
 
     // Reset textarea height
     if (textareaRef.current) {
@@ -447,13 +452,19 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
     }
 
     try {
-      await fetch("/api/claude/send", {
+      setSendError(false);
+      const res = await fetch("/api/claude/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionId, message: trimmed }),
       });
+      if (!res.ok) {
+        setSending(false);
+        setSendError(true);
+      }
     } catch {
       setSending(false);
+      setSendError(true);
     }
   };
 
@@ -461,6 +472,29 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSend();
+      return;
+    }
+
+    const modKey = e.metaKey || e.ctrlKey;
+
+    // Cmd/Ctrl+C: interrupt streaming (only when input is empty)
+    if (modKey && e.key === "c" && !input.trim() && streaming) {
+      e.preventDefault();
+      fetch("/api/claude/stop", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId }),
+      }).catch(() => {});
+      return;
+    }
+
+    // Cmd/Ctrl+L: clear screen
+    if (modKey && e.key === "l") {
+      e.preventDefault();
+      setMessages([]);
+      chatBlocksRef.current = [];
+      setChatBlocks([]);
+      return;
     }
   };
 
@@ -661,25 +695,57 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
       </div>
 
       {/* Input area */}
-      <div className="border-t border-gray-700 bg-[#252525] p-3">
-        <div className="flex items-end gap-2">
+      <div className="border-t border-gray-700 bg-[#0d1117] px-4 py-3">
+        {/* Send error */}
+        {sendError && (
+          <div className="mb-2 flex items-center gap-2 text-xs text-red-400">
+            <span>发送失败</span>
+            <button
+              onClick={async () => {
+                setSendError(false);
+                const msg = lastSentMessageRef.current;
+                if (!msg || !sessionId) return;
+                setSending(true);
+                try {
+                  const res = await fetch("/api/claude/send", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ sessionId, message: msg }),
+                  });
+                  if (!res.ok) { setSending(false); setSendError(true); }
+                } catch {
+                  setSending(false);
+                  setSendError(true);
+                }
+              }}
+              className="underline hover:text-red-300"
+            >
+              重试
+            </button>
+          </div>
+        )}
+        <div className="relative">
+          <span className="absolute left-3 top-2.5 text-green-400 font-mono text-sm select-none pointer-events-none">❯</span>
           <textarea
             ref={textareaRef}
             value={input}
             onChange={handleInputChange}
             onKeyDown={handleKeyDown}
-            placeholder={sessionId ? "输入消息... (Shift+Enter 换行)" : "等待会话创建..."}
+            placeholder={sessionId ? "输入消息..." : "等待会话创建..."}
             disabled={!sessionId || sending}
             rows={1}
-            className="flex-1 resize-none rounded-lg border border-gray-600 bg-[#1e1e1e] px-3 py-2 text-sm text-gray-200 placeholder-gray-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500/50 disabled:opacity-50"
+            className="w-full resize-none rounded-lg border border-gray-700 bg-[#0d1117] pl-8 pr-14 py-2 text-sm text-gray-200 font-mono placeholder-gray-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500/50 disabled:opacity-50"
           />
           <button
             onClick={handleSend}
             disabled={!sessionId || !input.trim() || sending}
-            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="absolute right-2 bottom-2 rounded bg-blue-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
           >
             发送
           </button>
+        </div>
+        <div className="mt-1.5 text-xs text-gray-600 font-mono">
+          Enter 发送 · Shift+Enter 换行 · ⌘C 中断 · ⌘L 清屏
         </div>
       </div>
     </div>
