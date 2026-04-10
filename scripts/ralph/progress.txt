@@ -138,3 +138,24 @@ Started: 2026年 4月10日 星期五 20时13分54秒 CST
   - SessionSummary 包含 projectName（从 projectPath 最后一级目录名提取）、messageCount、lastMessage（最后一条 user 消息前 50 字符）
   - 切换会话时 sessionId 变化会触发 ChatPanel 内部的 history 加载 useEffect，自动清空旧消息并加载新会话历史
 ---
+
+## 2026-04-10 - US-013
+- What was implemented: PRD 操作栏从消息内嵌改为底部固定操作栏（输入框上方、统计栏下方），PRD 检测改为在 claude-done 事件后从最终消息中检测
+- Files changed: src/components/ChatPanel.tsx (移除 per-message PRD 按钮，新增底部固定 PRD bar + 预览面板 + 保存/关闭按钮)
+- **Learnings for future iterations:**
+  - PRD 检测通过 setDetectedPrd 在 claude-done handler 中设置，多次检测到 PRD 时自动替换为最新的
+  - PRD bar 使用 detectedPrd state 控制显示，关闭按钮设置 setDetectedPrd(null)
+  - Cmd+L 清屏时需同时清除 detectedPrd 和 prdPreviewOpen
+  - 旧的 per-message PRD state（previewOpen/savedMessages/savingIndex/saveError）已移除，替换为单一的 detectedPrd/prdSaved/prdSaving/prdSaveError
+---
+
+## 2026-04-10 - US-014
+- What was implemented: 启动 Ralph 前归档确认 — check-archive API 检测是否需要归档、archive API 执行归档、start API 写入 .last-branch、page.tsx 添加确认 Modal
+- Files changed: src/app/api/ralph/check-archive/route.ts (新建), src/app/api/ralph/archive/route.ts (新建), src/app/api/ralph/start/route.ts (添加 .last-branch 写入), src/app/page.tsx (添加归档确认 Modal + handleStart 前置检查)
+- **Learnings for future iterations:**
+  - check-archive 通过比较 .last-branch 文件与 prd.json 的 branchName 判断是否需要归档
+  - archive 路由将 prd.json 和 progress.txt 复制到 archive/{YYYY-MM-DD}-{branchName}/ 目录，然后重置 progress.txt
+  - branchName 中的 / 在归档目录名中替换为 -（safeBranchName）
+  - handleStart 拆分为 doStart（实际启动）和 handleStart（前置归档检查），Modal 回调调用 doStart
+  - archiveModal state 用 type 字段区分 "needsArchive"（不同分支）和 "continueProgress"（同分支有进度）两种提示
+---

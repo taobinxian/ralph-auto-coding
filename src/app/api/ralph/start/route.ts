@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { processManager } from "@/lib/process-manager";
+import { readFile, writeFile } from "fs/promises";
+import path from "path";
 
 export async function POST(request: NextRequest) {
   let body: { projectPath?: string; maxIterations?: number };
@@ -36,6 +38,19 @@ export async function POST(request: NextRequest) {
   }
 
   const taskId = processManager.start(projectPath, maxIterations);
+
+  // Update .last-branch with current prd.json branchName
+  try {
+    const prdPath = path.join(projectPath, "scripts", "ralph", "prd.json");
+    const prdContent = await readFile(prdPath, "utf-8");
+    const prd = JSON.parse(prdContent);
+    if (prd.branchName) {
+      const lastBranchPath = path.join(projectPath, "scripts", "ralph", ".last-branch");
+      await writeFile(lastBranchPath, prd.branchName, "utf-8");
+    }
+  } catch {
+    // Non-critical: ignore if prd.json doesn't exist or can't write
+  }
 
   return NextResponse.json({ taskId });
 }

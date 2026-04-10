@@ -256,7 +256,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 13,
-      "passes": false,
+      "passes": true,
       "notes": "现有 extractPrdFromMessage 函数和 handleSavePrd 逻辑保持不变，只改展示位置。操作栏不影响消息区域滚动。"
     },
     {
@@ -282,7 +282,7 @@
         "E2E 验证：1) 准备一个有 progress.txt（含实质内容）和 .last-branch（值为旧分支名）的项目，prd.json 的 branchName 与 .last-branch 不同 2) 点击启动 Ralph，确认弹出归档确认 Modal 3) 点击 '归档并启动'，确认 archive/ 目录下生成归档文件夹，progress.txt 被重置 4) Ralph 正常启动"
       ],
       "priority": 14,
-      "passes": false,
+      "passes": true,
       "notes": "放在 Ralph Runner（US-015）之前实现，基于当前 processManager.start() 逻辑。US-015 替换引擎后，归档检查逻辑在 page.tsx handleStart 中，不受引擎替换影响（它是在调用 start API 之前执行的前置检查）。归档目录格式与 ralph.sh 一致。"
     },
     {

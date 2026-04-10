@@ -26,6 +26,15 @@ export default function Home() {
   const [starting, setStarting] = useState(false);
   const [stopping, setStopping] = useState(false);
 
+  // Archive confirmation modal state
+  const [archiveModal, setArchiveModal] = useState<{
+    open: boolean;
+    type: "needsArchive" | "continueProgress" | null;
+    lastBranch: string | null;
+    currentBranch: string | null;
+  }>({ open: false, type: null, lastBranch: null, currentBranch: null });
+  const [archiving, setArchiving] = useState(false);
+
   const [instances, setInstances] = useState<RalphInstance[]>([]);
   const [selectedInstanceId, setSelectedInstanceId] = useState<string | null>(null);
   const instancesPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -142,7 +151,7 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleStart = async () => {
+  const doStart = async () => {
     setStarting(true);
     try {
       const res = await fetch("/api/ralph/start", {
@@ -163,6 +172,57 @@ export default function Home() {
     } finally {
       setStarting(false);
     }
+  };
+
+  const handleStart = async () => {
+    setStarting(true);
+    try {
+      const res = await fetch(`/api/ralph/check-archive?projectPath=${encodeURIComponent(path)}`);
+      const data: { needsArchive: boolean; currentBranch: string | null; lastBranch: string | null; hasProgress: boolean } = await res.json();
+
+      if (data.needsArchive) {
+        setArchiveModal({ open: true, type: "needsArchive", lastBranch: data.lastBranch, currentBranch: data.currentBranch });
+        setStarting(false);
+        return;
+      }
+
+      if (data.hasProgress && !data.needsArchive) {
+        setArchiveModal({ open: true, type: "continueProgress", lastBranch: data.lastBranch, currentBranch: data.currentBranch });
+        setStarting(false);
+        return;
+      }
+
+      await doStart();
+    } catch {
+      // If check fails, just start directly
+      await doStart();
+    }
+  };
+
+  const handleArchiveAndStart = async () => {
+    setArchiving(true);
+    try {
+      await fetch("/api/ralph/archive", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ projectPath: path }),
+      });
+      setArchiveModal({ open: false, type: null, lastBranch: null, currentBranch: null });
+      await doStart();
+    } catch {
+      // ignore
+    } finally {
+      setArchiving(false);
+    }
+  };
+
+  const handleDirectStart = async () => {
+    setArchiveModal({ open: false, type: null, lastBranch: null, currentBranch: null });
+    await doStart();
+  };
+
+  const handleArchiveCancel = () => {
+    setArchiveModal({ open: false, type: null, lastBranch: null, currentBranch: null });
   };
 
   const handleStop = async () => {
@@ -478,6 +538,66 @@ export default function Home() {
         onGenerate={handlePrdGenerate}
         defaultProjectName={path ? path.split("/").filter(Boolean).pop() || "" : ""}
       />
+
+      {/* Archive Confirmation Modal */}
+      {archiveModal.open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+          <div className="mx-4 w-full max-w-md rounded-xl bg-white p-6 shadow-2xl">
+            {archiveModal.type === "needsArchive" ? (
+              <>
+                <h3 className="text-lg font-semibold text-gray-900 mb-2">归档确认</h3>
+                <p className="text-sm text-gray-600 mb-4">
+                  检测到上次运行（分支: <span className="font-mono text-gray-800">{archiveModal.lastBranch}</span>）的进度记录，
+                  当前分支为 <span className="font-mono text-gray-800">{archiveModal.currentBranch}</span>。
+                  是否归档后再启动？
+                </p>
+                <div className="flex justify-end gap-3">
+                  <button
+                    onClick={handleArchiveCancel}
+                    className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                  >
+                    取消
+                  </button>
+                  <button
+                    onClick={handleDirectStart}
+                    className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                  >
+                    直接启动
+                  </button>
+                  <button
+                    onClick={handleArchiveAndStart}
+                    disabled={archiving}
+                    className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    {archiving ? "归档中..." : "归档并启动"}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h3 className="text-lg font-semibold text-gray-900 mb-2">继续运行</h3>
+                <p className="text-sm text-gray-600 mb-4">
+                  将继续上次的运行进度（分支: <span className="font-mono text-gray-800">{archiveModal.currentBranch}</span>）。
+                </p>
+                <div className="flex justify-end gap-3">
+                  <button
+                    onClick={handleArchiveCancel}
+                    className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                  >
+                    取消
+                  </button>
+                  <button
+                    onClick={handleDirectStart}
+                    className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700"
+                  >
+                    继续启动
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </main>
   );
 }
