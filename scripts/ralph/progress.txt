@@ -127,3 +127,14 @@ Started: 2026年 4月10日 星期五 20时13分54秒 CST
   - Cmd+L 清屏时需同时重置 sessionStats/turnCount/elapsedSeconds/filesExpanded
   - filesChanged 是 Map<string, action>，按 created > modified > read 排序展示
 ---
+
+## 2026-04-10 - US-012
+- What was implemented: 创建 GET /api/claude/sessions 路由返回会话摘要列表；在 ChatPanel 左侧添加可折叠侧边栏（默认折叠，展开 240px）；Header 添加 ☰ 切换按钮；当前活跃会话高亮（bg-blue-900/30 + border-l-blue-500）；点击切换会话通过 onSessionChange 回调通知 page.tsx 更新 claudeSessionId
+- Files changed: src/app/api/claude/sessions/route.ts (新建), src/components/ChatPanel.tsx (添加 sidebar + onSessionChange prop), src/app/page.tsx (传入 onSessionChange 回调)
+- **Learnings for future iterations:**
+  - ChatPanel 外层改为 flex 横向布局：sidebar（flex-shrink-0）+ 主聊天区域（flex-1）
+  - sidebar 使用 transition-all duration-200 + width 控制展开/折叠动画
+  - 会话列表在 sidebar 打开时 fetch，每 10s 刷新一次，sidebar 关闭时清除 interval
+  - SessionSummary 包含 projectName（从 projectPath 最后一级目录名提取）、messageCount、lastMessage（最后一条 user 消息前 50 字符）
+  - 切换会话时 sessionId 变化会触发 ChatPanel 内部的 history 加载 useEffect，自动清空旧消息并加载新会话历史
+---

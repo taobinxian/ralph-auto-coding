@@ -449,6 +449,9 @@ export default function Home() {
                 pendingMessage={pendingChatMessage}
                 onPendingMessageConsumed={() => setPendingChatMessage(null)}
                 onPrdSaved={() => setPrdReady(true)}
+                onSessionChange={(newSessionId) => {
+                  setClaudeSessionId(newSessionId);
+                }}
               />
             )}
           </div>

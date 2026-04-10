@@ -237,7 +237,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 12,
-      "passes": false,
+      "passes": true,
       "notes": "切换会话时 ChatPanel 需要清空 chatBlocks 和 messages，重新从 history API 加载。page.tsx 需要接受 onSessionChange 回调更新 claudeSessionId state。"
     },
     {

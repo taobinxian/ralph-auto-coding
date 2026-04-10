@@ -89,12 +89,23 @@ interface PrdData {
   }>;
 }
 
+interface SessionSummary {
+  sessionId: string;
+  projectPath: string;
+  projectName: string;
+  status: "idle" | "busy";
+  createdAt: number;
+  messageCount: number;
+  lastMessage: string | null;
+}
+
 interface ChatPanelProps {
   sessionId: string | null;
   projectPath?: string;
   pendingMessage?: string | null;
   onPendingMessageConsumed?: () => void;
   onPrdSaved?: () => void;
+  onSessionChange?: (sessionId: string) => void;
 }
 
 function PrdStoryItem({ story }: { story: PrdData["userStories"][number] }) {
@@ -216,7 +227,7 @@ function AssistantBlocks({
   );
 }
 
-export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPendingMessageConsumed, onPrdSaved }: ChatPanelProps) {
+export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPendingMessageConsumed, onPrdSaved, onSessionChange }: ChatPanelProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
@@ -246,6 +257,32 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [filesExpanded, setFilesExpanded] = useState(false);
+
+  // Session sidebar state
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sessionList, setSessionList] = useState<SessionSummary[]>([]);
+
+  // Fetch session list when sidebar opens
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    let cancelled = false;
+    const fetchSessions = async () => {
+      try {
+        const res = await fetch("/api/claude/sessions");
+        const data: { sessions: SessionSummary[] } = await res.json();
+        if (!cancelled) setSessionList(data.sessions);
+      } catch {
+        // ignore
+      }
+    };
+    fetchSessions();
+    // Refresh every 10s while sidebar is open
+    const interval = setInterval(fetchSessions, 10000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [sidebarOpen]);
 
   // PRD preview/save state per message index
   const [previewOpen, setPreviewOpen] = useState<Record<number, boolean>>({});
@@ -571,9 +608,61 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-gray-700">
+    <div className="flex min-h-0 flex-1 overflow-hidden rounded-lg border border-gray-700">
+      {/* Session history sidebar */}
+      <div
+        className="flex-shrink-0 overflow-y-auto bg-[#161b22] transition-all duration-200"
+        style={{ width: sidebarOpen ? 240 : 0 }}
+      >
+        {sidebarOpen && (
+          <div className="w-[240px]">
+            <div className="px-3 py-2 border-b border-gray-700">
+              <span className="text-xs font-medium text-gray-400">会话历史</span>
+            </div>
+            {sessionList.length === 0 && (
+              <p className="px-3 py-4 text-xs text-gray-500">暂无会话</p>
+            )}
+            {sessionList.map((s) => {
+              const isActive = s.sessionId === sessionId;
+              return (
+                <button
+                  key={s.sessionId}
+                  onClick={() => {
+                    onSessionChange?.(s.sessionId);
+                    setSidebarOpen(false);
+                  }}
+                  className={`w-full text-left px-3 py-2.5 border-b border-gray-700/50 hover:bg-gray-800/50 transition-colors ${
+                    isActive ? "bg-blue-900/30 border-l-2 border-l-blue-500" : ""
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-gray-200 truncate">{s.projectName}</span>
+                    <span className={`ml-1 h-1.5 w-1.5 rounded-full flex-shrink-0 ${s.status === "busy" ? "bg-blue-400" : "bg-gray-600"}`} />
+                  </div>
+                  <div className="mt-0.5 text-[10px] text-gray-500">
+                    {s.messageCount} 条消息 · {formatRelativeTime(s.createdAt)}
+                  </div>
+                  {s.lastMessage && (
+                    <p className="mt-0.5 text-[10px] text-gray-500 truncate">{s.lastMessage}</p>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Main chat area */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {/* Header */}
       <div className="flex items-center gap-2 border-b border-gray-700 bg-[#252525] px-4 py-2">
+        <button
+          onClick={() => setSidebarOpen(!sidebarOpen)}
+          className="text-gray-400 hover:text-gray-200 transition-colors text-sm"
+          title="会话历史"
+        >
+          ☰
+        </button>
         <div className="flex gap-1.5">
           <span className="h-3 w-3 rounded-full bg-[#ff5f57]" />
           <span className="h-3 w-3 rounded-full bg-[#febc2e]" />
@@ -874,6 +963,7 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
           Enter 发送 · Shift+Enter 换行 · ⌘C 中断 · ⌘L 清屏
         </div>
       </div>
+      </div>{/* end main chat area */}
     </div>
   );
 }
