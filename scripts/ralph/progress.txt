@@ -107,3 +107,20 @@ Started: 2026-04-10
   - 外层容器使用 overflow-hidden 确保子组件圆角不溢出
   - data-testid 用于 tab-switcher、tab-terminal、tab-chat、content-container
 ---
+
+## 2026-04-10 - US-106
+- 重设计 ProgressPanel：玻璃拟态容器（bg-white/5 + backdrop-blur + border-white/10 + rounded-xl）
+- Story 状态三色编码：已通过绿色圆点、待定灰色圆点
+- 总进度条：linear-gradient(accent→success) + box-shadow 发光
+- 完成动画：pulse-glow keyframes（box-shadow 脉冲 1.5s）
+- 标题装饰：2px 宽蓝色竖线 + Outfit 600 权重
+- 所有文字颜色使用 CSS 变量，移除所有 hardcoded 灰色值（bg-white、bg-gray-50、border-gray-200 等）
+- error 和 loading 状态也同步改为深色主题
+- e2e/progress-panel.spec.ts 3 个测试：backdrop-filter、gradient 进度条、标题可见
+- Files changed: src/components/ProgressPanel.tsx, src/app/globals.css, e2e/progress-panel.spec.ts
+- **Learnings for future iterations:**
+  - ProgressPanel 仅在 isFullyValid 或有 selectedInstanceId 时渲染，e2e 测试不需要 mock（当前项目路径已预填）
+  - Playwright route mock 可能导致 Next.js client-side exception（mock 返回格式不完整时），无 mock 反而更稳定
+  - pulse-glow 动画定义在 globals.css 中，组件通过 style={{ animation: "pulse-glow 1.5s ease-out" }} 引用
+  - data-testid 用于 progress-panel、progress-title、progress-bar
+---

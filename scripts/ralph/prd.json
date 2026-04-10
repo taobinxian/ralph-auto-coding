@@ -113,7 +113,7 @@
         "e2e/progress-panel.spec.ts 验证：进度面板容器有 backdrop-filter 属性；进度条的 background 包含 gradient；面板标题文字可见",
         "Typecheck passes"
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "US-107",
