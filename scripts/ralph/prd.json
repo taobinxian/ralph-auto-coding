@@ -37,7 +37,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 2,
-      "passes": false,
+      "passes": true,
       "notes": "Git/Ralph 标识检测可通过额外调用 list API（附加 showHidden=true）检查子目录中是否有 .git 和 scripts 来实现，或后端在 list 响应中增加 hasGit/hasRalph 标记。推荐后端增加标记以减少前端请求。"
     },
     {

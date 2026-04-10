@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readdir, stat } from "node:fs/promises";
+import { readdir, stat, access } from "node:fs/promises";
 import { join } from "node:path";
 import type { DirectoryItem, DirectoryListResponse } from "@/types";
 
@@ -43,18 +43,30 @@ export async function GET(request: NextRequest): Promise<NextResponse<DirectoryL
 
   try {
     const entries = await readdir(dirPath, { withFileTypes: true });
-    const items: DirectoryItem[] = entries
+    const dirs = entries
       .filter((entry) => {
         if (!entry.isDirectory()) return false;
         if (!showHidden && entry.name.startsWith(".")) return false;
         return true;
       })
-      .map((entry) => ({
-        name: entry.name,
-        type: "directory" as const,
-        path: join(dirPath, entry.name),
-      }))
       .sort((a, b) => a.name.localeCompare(b.name));
+
+    const items: DirectoryItem[] = await Promise.all(
+      dirs.map(async (entry) => {
+        const fullPath = join(dirPath, entry.name);
+        const [hasGit, hasRalph] = await Promise.all([
+          access(join(fullPath, ".git")).then(() => true, () => false),
+          access(join(fullPath, "scripts", "ralph")).then(() => true, () => false),
+        ]);
+        return {
+          name: entry.name,
+          type: "directory" as const,
+          path: fullPath,
+          ...(hasGit && { hasGit }),
+          ...(hasRalph && { hasRalph }),
+        };
+      })
+    );
 
     return NextResponse.json({ path: dirPath, items });
   } catch {

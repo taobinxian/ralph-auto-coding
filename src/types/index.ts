@@ -33,6 +33,8 @@ export interface DirectoryItem {
   name: string;
   type: "directory";
   path: string;
+  hasGit?: boolean;
+  hasRalph?: boolean;
 }
 
 export interface DirectoryListResponse {

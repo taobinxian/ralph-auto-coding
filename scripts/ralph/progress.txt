@@ -7,6 +7,8 @@ Started: 2026年 4月10日 星期五 18时30分12秒 CST
 - 类型定义统一放在 `src/types/index.ts`，使用 `@/types` 导入
 - 路径安全校验模式：检查绝对路径 + 禁止 `..` + 阻断系统目录（/etc, /var, /sys, /private）
 - 使用 `node:fs/promises` 和 `node:path` 进行文件系统操作
+- `DirectoryItem` 类型支持可选的 `hasGit`/`hasRalph` 标记，后端通过 `access()` 检测子目录是否包含 `.git` 或 `scripts/ralph`
+- UI 组件使用递归 TreeList 模式实现可展开的文件树
 ---
 
 ## 2026-04-10 - US-001
@@ -17,4 +19,18 @@ Started: 2026年 4月10日 星期五 18时30分12秒 CST
   - `readdir` 配合 `{ withFileTypes: true }` 可以直接获取 entry 类型，避免额外 stat 调用
   - Next.js App Router 中 GET route handler 通过 `request.nextUrl.searchParams` 获取 query 参数
   - 路径安全校验已封装为 `isPathSafe` 函数，后续 API 可复用类似模式
+---
+
+## 2026-04-10 - US-002
+- 实现了文件夹选择器 UI 组件 `src/components/FolderPicker.tsx`
+- 扩展了 `DirectoryItem` 类型，添加 `hasGit`/`hasRalph` 可选标记
+- 更新了 `/api/filesystem/list` 后端 API，通过 `access()` 检测子目录中的 `.git` 和 `scripts/ralph`
+- 在 `src/app/page.tsx` 路径输入框旁添加了「浏览」按钮，点击打开 FolderPicker Modal
+- FolderPicker 功能：面包屑导航、懒加载文件树、Git（蓝色圆点）/Ralph（绿色圆点）标识、选择/取消操作
+- Files changed: `src/types/index.ts` (modified), `src/app/api/filesystem/list/route.ts` (modified), `src/components/FolderPicker.tsx` (new), `src/app/page.tsx` (modified)
+- **Learnings for future iterations:**
+  - `access()` 比 `stat()` 更适合仅检查路径是否存在（不需要文件信息时）
+  - 递归 TreeList 组件通过 `setNodes` 回调向上传递子节点更新，保持单向数据流
+  - Modal 使用 `fixed inset-0 z-50` + `bg-black/40` 实现遮罩层，子元素 `flex items-center justify-center` 居中
+  - 需要手动浏览器验证 UI 效果
 ---
