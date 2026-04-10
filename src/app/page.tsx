@@ -6,7 +6,8 @@ import TerminalOutput from "@/components/TerminalOutput";
 import ChatPanel from "@/components/ChatPanel";
 import FolderPicker from "@/components/FolderPicker";
 import PrdForm from "@/components/PrdForm";
-import type { ValidationResponse, TaskInfo } from "@/types";
+import InstanceList from "@/components/InstanceList";
+import type { ValidationResponse, TaskInfo, RalphInstance, InstancesResponse } from "@/types";
 
 export default function Home() {
   const [path, setPath] = useState("");
@@ -24,7 +25,11 @@ export default function Home() {
   const [runningTask, setRunningTask] = useState<TaskInfo | null>(null);
   const [starting, setStarting] = useState(false);
   const [stopping, setStopping] = useState(false);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const [instances, setInstances] = useState<RalphInstance[]>([]);
+  const [selectedInstanceId, setSelectedInstanceId] = useState<string | null>(null);
+  const instancesPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const initialSelectionDone = useRef(false);
 
   const validate = useCallback(async (pathValue: string) => {
     if (!pathValue.trim()) {
@@ -76,63 +81,66 @@ export default function Home() {
     };
   }, [path, validate]);
 
-  // Fetch running tasks and start polling
-  const fetchStatus = useCallback(async () => {
+  // Poll instances every 5 seconds
+  const fetchInstances = useCallback(async () => {
     try {
-      const res = await fetch("/api/ralph/status");
-      const data: { tasks: TaskInfo[] } = await res.json();
-      const running = data.tasks.find((t) => t.status === "running");
-      if (running) {
-        setRunningTask(running);
+      const res = await fetch("/api/ralph/instances");
+      const data: InstancesResponse = await res.json();
+      setInstances(data.instances);
+
+      // Derive runningTask from dashboard instances
+      const dashboardRunning = data.instances.find(
+        (i) => i.source === "dashboard" && i.status === "running"
+      );
+      if (dashboardRunning) {
+        setRunningTask({
+          taskId: dashboardRunning.instanceId,
+          projectPath: dashboardRunning.projectPath,
+          pid: dashboardRunning.pid,
+          startTime: dashboardRunning.startTime,
+          status: "running",
+        });
       } else if (runningTask && runningTask.status === "running") {
-        // Task just finished
-        const finished = data.tasks.find((t) => t.taskId === runningTask.taskId);
-        setRunningTask(finished ?? null);
+        // Task just finished - find it in instances
+        const finished = data.instances.find(
+          (i) => i.instanceId === runningTask.taskId
+        );
+        if (finished) {
+          setRunningTask({
+            taskId: finished.instanceId,
+            projectPath: finished.projectPath,
+            pid: finished.pid,
+            startTime: finished.startTime,
+            status: finished.status,
+          });
+        } else {
+          setRunningTask(null);
+        }
+      }
+
+      // Auto-select first instance on initial load
+      if (!initialSelectionDone.current && data.instances.length > 0) {
+        initialSelectionDone.current = true;
+        setSelectedInstanceId(data.instances[0].instanceId);
+        setPath(data.instances[0].projectPath);
+        validate(data.instances[0].projectPath);
       }
     } catch {
       // ignore fetch errors
     }
-  }, [runningTask]);
+  }, [runningTask, validate]);
 
-  // Recover state on page refresh: restore path, validation, and task from server
   useEffect(() => {
-    const recoverState = async () => {
-      try {
-        const res = await fetch("/api/ralph/status");
-        const data: { tasks: TaskInfo[] } = await res.json();
-        // Prefer running task, fallback to most recent completed/stopped
-        const running = data.tasks.find((t) => t.status === "running");
-        const target = running || (data.tasks.length > 0
-          ? [...data.tasks].sort((a, b) => b.startTime - a.startTime)[0]
-          : null);
-        if (target) {
-          setRunningTask(target);
-          setPath(target.projectPath);
-          validate(target.projectPath);
-        }
-      } catch {
-        // ignore
+    fetchInstances();
+    instancesPollRef.current = setInterval(fetchInstances, 5000);
+    return () => {
+      if (instancesPollRef.current) {
+        clearInterval(instancesPollRef.current);
+        instancesPollRef.current = null;
       }
     };
-    recoverState();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // Poll status every 3 seconds when a task is running
-  useEffect(() => {
-    if (runningTask?.status === "running") {
-      pollRef.current = setInterval(fetchStatus, 3000);
-    } else if (pollRef.current) {
-      clearInterval(pollRef.current);
-      pollRef.current = null;
-    }
-    return () => {
-      if (pollRef.current) {
-        clearInterval(pollRef.current);
-        pollRef.current = null;
-      }
-    };
-  }, [runningTask?.status, fetchStatus]);
 
   const handleStart = async () => {
     setStarting(true);
@@ -218,6 +226,20 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-gray-50 p-8">
       <h1 className="text-3xl font-bold text-gray-900 mb-8">Ralph Dashboard</h1>
+
+      {/* Instance List */}
+      <InstanceList
+        instances={instances}
+        selectedId={selectedInstanceId}
+        onSelect={(id) => {
+          setSelectedInstanceId(id);
+          const inst = instances.find((i) => i.instanceId === id);
+          if (inst) {
+            setPath(inst.projectPath);
+            validate(inst.projectPath);
+          }
+        }}
+      />
 
       {/* Path Input Section */}
       <div className="mb-8 max-w-2xl">
@@ -379,7 +401,7 @@ export default function Home() {
       </div>
 
       {/* Main content area with progress panel + terminal/chat */}
-      {isFullyValid && (
+      {(isFullyValid || selectedInstanceId !== null) && (
         <div className="flex gap-6" style={{ height: "calc(100vh - 320px)" }}>
           <ProgressPanel projectPath={path} />
           <div className="flex min-h-0 flex-1 flex-col">
