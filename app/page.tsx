@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
+import ProgressPanel from "./components/ProgressPanel";
 
 interface ValidationChecks {
   exists: boolean;
@@ -180,7 +181,7 @@ export default function Home() {
       <h1 className="text-3xl font-bold text-gray-900 mb-8">Ralph Dashboard</h1>
 
       {/* Path Input Section */}
-      <div className="max-w-2xl">
+      <div className="mb-8 max-w-2xl">
         <label htmlFor="project-path" className="block text-sm font-medium text-gray-700 mb-2">
           项目路径
         </label>
@@ -316,6 +317,13 @@ export default function Home() {
           </div>
         )}
       </div>
+
+      {/* Main content area with progress panel */}
+      {isFullyValid && (
+        <div className="flex gap-6">
+          <ProgressPanel projectPath={path} />
+        </div>
+      )}
     </main>
   );
 }
