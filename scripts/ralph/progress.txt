@@ -198,3 +198,14 @@ Started: 2026年 4月10日 星期五 20时13分54秒 CST
   - 保留 stdout/stderr 文本行 + ANSI 颜色渲染作为 fallback（兼容外部 ralph.sh 启动的实例）
   - currentBlocksRef + currentBlocks state 双重管理模式与 ChatPanel 一致
 ---
+
+## 2026-04-10 - US-018
+- What was implemented: ProgressPanel 新增 WebSocket 实时进度推送支持，story 完成时高亮动画
+- Files changed: src/components/ProgressPanel.tsx (新增 taskId prop + WebSocket 连接 + 完成高亮), src/app/page.tsx (传入 taskId prop)
+- **Learnings for future iterations:**
+  - ProgressPanel 通过 taskId 连接 /api/ralph/ws WebSocket，监听 progress-update 消息实时更新 UI
+  - WebSocket 连接时轮询间隔从 5s 放宽到 10s 作为 fallback
+  - applyProgressUpdate 统一处理 WebSocket 和轮询数据，通过 prevPassedRef 对比检测新完成的 story
+  - recentlyCompleted Set + 2 秒 setTimeout 实现 story 卡片 animate-pulse 高亮效果
+  - external 实例 taskId 传 undefined，走纯轮询模式（与原行为一致）
+---

@@ -360,7 +360,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 18,
-      "passes": false,
+      "passes": true,
       "notes": "WebSocket 和轮询双通道确保可靠性。taskId 为 undefined 时纯轮询模式（与当前行为一致）。page.tsx 中 ProgressPanel 的 taskId 取自 selectedInstance：dashboard 实例传 instanceId，external 实例传 undefined。"
     }
   ]
