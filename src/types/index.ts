@@ -1,0 +1,42 @@
+export interface ValidationChecks {
+  exists: boolean;
+  isDirectory: boolean;
+  isGitRepo: boolean;
+  hasRalphSh: boolean;
+  hasPrdJson: boolean;
+  claudeAvailable: boolean;
+}
+
+export interface ValidationResponse {
+  valid: boolean;
+  checks: ValidationChecks;
+  error?: string;
+}
+
+export interface TaskInfo {
+  taskId: string;
+  projectPath: string;
+  pid: number | undefined;
+  startTime: number;
+  status: "running" | "stopped" | "completed";
+}
+
+export interface WsMessage {
+  type: "stdout" | "stderr" | "exit" | "replay";
+  data?: string;
+  timestamp: number;
+  code?: number;
+  lines?: string[];
+}
+
+export interface DirectoryItem {
+  name: string;
+  type: "directory";
+  path: string;
+}
+
+export interface DirectoryListResponse {
+  path: string;
+  items: DirectoryItem[];
+  error?: string;
+}
