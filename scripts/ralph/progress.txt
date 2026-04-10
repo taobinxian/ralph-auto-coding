@@ -9,6 +9,8 @@ Started: 2026年 4月10日 星期五 20时13分54秒 CST
 - 单例模式通过 globalThis 实现（避免 HMR 重建实例）
 - formatRelativeTime 公共函数在 src/lib/format-utils.ts，InstanceList 和 ChatPanel 共用
 - chat/ 子组件目录：src/components/chat/，存放 ThinkingBlock、ToolCallBlock、ToolResultBlock、DiffView 等
+- ChatPanel 流式渲染：chatBlocksRef（高频更新）+ chatBlocks state（触发渲染），claude-done 时快照到 message.blocks
+- ToolResultBlock 无 isComplete 属性，区别于 ThinkingBlock/TextBlock/ToolUseBlock
 ---
 
 ## 2026-04-10 - US-001
@@ -71,4 +73,27 @@ Started: 2026年 4月10日 星期五 20时13分54秒 CST
   - 默认折叠阈值：Bash >20 行，其他 >50 行
   - 组件通过 ml-4 pl-3 border-l-2 border-gray-600 表示与 ToolCallBlock 的从属关系
   - toolName 由父组件传入（US-007 集成时通过 toolId 匹配 ToolUseBlock 获取）
+---
+
+## 2026-04-10 - US-007
+- What was implemented: 重构 ChatPanel.tsx 集成 stream-parser.ts 和 chat/ 子组件，实现流式 block 渲染
+- Files changed: src/components/ChatPanel.tsx (重构 WebSocket 处理和消息渲染), src/types/index.ts (ChatMessage 新增 blocks 字段)
+- **Learnings for future iterations:**
+  - ChatBlock[] 使用 useRef + useState 双重管理：ref 用于高频更新（避免闭包陷阱），state 用于触发渲染
+  - ToolResultBlock 没有 isComplete 属性（与其他 block 类型不同），脉冲动画判断需排除 tool_result 类型
+  - stream-event 消息自动创建 streaming assistant message，claude-done 时将 chatBlocks 快照存入 message.blocks
+  - 降级策略：blocks 为空或不存在时走纯 Markdown 渲染路径，确保历史消息和旧格式兼容
+  - AssistantBlocks 组件抽取为独立函数组件，避免 ChatPanel 渲染函数过长
+  - findToolNameByToolId 遍历同一消息的 blocks 数组匹配 toolId，为 ToolResultBlock 提供 toolName
+---
+
+## 2026-04-10 - US-008
+- What was implemented: 创建 CodeBlock 组件，为 block 代码块添加顶部工具栏（语言标签 + 复制按钮），行内代码增加 bg-gray-700/50 样式
+- Files changed: src/components/ChatPanel.tsx (新增 CodeBlock 组件，替换两处 ReactMarkdown code 渲染)
+- **Learnings for future iterations:**
+  - CodeBlock 定义在 ChatPanel.tsx 内部（非独立文件），因为它只在此文件的两处 ReactMarkdown 中使用
+  - react-markdown 的 components={{ code: CodeBlock }} 可以直接传组件引用，无需包装函数
+  - SyntaxHighlighter 的 customStyle={{ margin: 0, borderRadius: 0 }} 用于去除默认圆角，配合外层 rounded-b-lg 容器
+  - 区分 block vs inline code：block 代码有 className='language-xxx'，inline 没有
+  - 复制功能使用 navigator.clipboard.writeText，2 秒后恢复按钮文字
 ---

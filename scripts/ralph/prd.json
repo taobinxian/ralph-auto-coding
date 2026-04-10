@@ -143,7 +143,7 @@
         "E2E 验证：在 Claude 对话中发送 'read src/server.ts and tell me how many lines'，确认页面上依次出现：1) ThinkingBlock（灰色斜体思考内容）2) ToolCallBlock（Read 工具，蓝色工具名，显示文件路径）3) ToolResultBlock（文件内容代码块）4) TextBlock（最终回答文本）。如果 Claude 未使用工具则只需确认 ThinkingBlock + TextBlock 正常渲染"
       ],
       "priority": 7,
-      "passes": false,
+      "passes": true,
       "notes": "核心集成 story。降级策略确保即使 chat/ 子组件有问题，ChatPanel 也不会白屏——block 渲染失败时 fallback 到纯 Markdown。历史消息通过 history API 加载时不含 blocks，此时走降级路径。"
     },
     {
@@ -160,7 +160,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 8,
-      "passes": false,
+      "passes": true,
       "notes": "react-markdown 通过 components={{ code: CustomCode }} 自定义。区分 block vs inline：block 代码有 className 属性（language-xxx），inline 没有。"
     },
     {

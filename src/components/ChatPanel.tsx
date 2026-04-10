@@ -16,6 +16,63 @@ import ThinkingBlock from "@/components/chat/ThinkingBlock";
 import ToolCallBlock from "@/components/chat/ToolCallBlock";
 import ToolResultBlock from "@/components/chat/ToolResultBlock";
 
+/** Enhanced code block with language label and copy button */
+function CodeBlock({
+  className,
+  children,
+  ...props
+}: React.HTMLAttributes<HTMLElement> & { children?: React.ReactNode }) {
+  const [copied, setCopied] = useState(false);
+  const match = /language-(\w+)/.exec(className || "");
+  const codeString = String(children).replace(/\n$/, "");
+
+  // Block code: has language class
+  if (match) {
+    const language = match[1];
+
+    const handleCopy = () => {
+      navigator.clipboard.writeText(codeString);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    };
+
+    return (
+      <div>
+        <div className="flex items-center justify-between bg-[#2d333b] rounded-t-lg px-3 py-1.5">
+          <span className="text-xs text-gray-400 font-mono">{language}</span>
+          <button
+            onClick={handleCopy}
+            className="text-xs text-gray-400 hover:text-gray-200 transition-colors"
+          >
+            {copied ? (
+              <span className="text-green-400">✓ 已复制</span>
+            ) : (
+              "复制"
+            )}
+          </button>
+        </div>
+        <div className="rounded-b-lg overflow-hidden">
+          <SyntaxHighlighter
+            style={oneDark}
+            language={language}
+            PreTag="div"
+            customStyle={{ margin: 0, borderRadius: 0 }}
+          >
+            {codeString}
+          </SyntaxHighlighter>
+        </div>
+      </div>
+    );
+  }
+
+  // Inline code
+  return (
+    <code className={`bg-gray-700/50 px-1.5 py-0.5 rounded ${className || ""}`} {...props}>
+      {children}
+    </code>
+  );
+}
+
 interface PrdData {
   project: string;
   branchName: string;
@@ -128,28 +185,7 @@ function AssistantBlocks({
               <div className="prose prose-invert prose-sm max-w-none [&_pre]:my-2 [&_pre]:p-0 [&_pre]:bg-transparent">
                 <ReactMarkdown
                   remarkPlugins={[remarkGfm]}
-                  components={{
-                    code({ className, children, ...props }) {
-                      const match = /language-(\w+)/.exec(className || "");
-                      const codeString = String(children).replace(/\n$/, "");
-                      if (match) {
-                        return (
-                          <SyntaxHighlighter
-                            style={oneDark}
-                            language={match[1]}
-                            PreTag="div"
-                          >
-                            {codeString}
-                          </SyntaxHighlighter>
-                        );
-                      }
-                      return (
-                        <code className={className} {...props}>
-                          {children}
-                        </code>
-                      );
-                    },
-                  }}
+                  components={{ code: CodeBlock }}
                 >
                   {block.content}
                 </ReactMarkdown>
@@ -510,28 +546,7 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
                       <div className="prose prose-invert prose-sm max-w-none [&_pre]:my-2 [&_pre]:p-0 [&_pre]:bg-transparent pr-16">
                         <ReactMarkdown
                           remarkPlugins={[remarkGfm]}
-                          components={{
-                            code({ className, children, ...props }) {
-                              const match = /language-(\w+)/.exec(className || "");
-                              const codeString = String(children).replace(/\n$/, "");
-                              if (match) {
-                                return (
-                                  <SyntaxHighlighter
-                                    style={oneDark}
-                                    language={match[1]}
-                                    PreTag="div"
-                                  >
-                                    {codeString}
-                                  </SyntaxHighlighter>
-                                );
-                              }
-                              return (
-                                <code className={className} {...props}>
-                                  {children}
-                                </code>
-                              );
-                            },
-                          }}
+                          components={{ code: CodeBlock }}
                         >
                           {msg.content}
                         </ReactMarkdown>
