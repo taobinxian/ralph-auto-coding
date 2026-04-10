@@ -2,14 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import Convert from "ansi-to-html";
-
-interface WsMessage {
-  type: "stdout" | "stderr" | "exit" | "replay";
-  data?: string;
-  timestamp: number;
-  code?: number;
-  lines?: string[];
-}
+import type { WsMessage } from "@/types";
 
 const convert = new Convert({ fg: "#d4d4d4", bg: "#1e1e1e", newline: false });
 

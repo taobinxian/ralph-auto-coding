@@ -188,7 +188,7 @@ export default function Home() {
   const handlePrdGenerate = (projectName: string, description: string) => {
     setPrdFormOpen(false);
     setActiveTab("chat");
-    const prompt = `请为以下功能生成 Ralph 格式的 prd.json：\n\n项目名称：${projectName}\n功能描述：${description}\n\n要求：输出完整的 prd.json JSON 代码块，遵循 Ralph PRD 格式（包含 project、branchName、description、userStories 数组），每个 story 足够小可在一次 Ralph 迭代内完成，验收标准具体可验证，最后一条必须是 Typecheck passes。`;
+    const prompt = `请为以下功能生成 Ralph 格式的 prd.json：\n\n项目名称：${projectName}\n功能描述：${description}\n\n项目结构约束（所有文件路径必须遵守）：\n- 源码全部在 src/ 目录下，禁止在根目录创建 app/、lib/、components/ 目录\n- API routes: src/app/api/<name>/route.ts\n- 前端组件: src/components/<Name>.tsx\n- 后端逻辑: src/lib/<name>.ts\n- 类型定义: src/types/index.ts\n- TypeScript 别名: @/* → src/*\n\n要求：输出完整的 prd.json JSON 代码块，遵循 Ralph PRD 格式（包含 project、branchName、description、userStories 数组），每个 story 足够小可在一次 Ralph 迭代内完成，验收标准中的文件路径必须使用 src/ 前缀，最后一条必须是 Typecheck passes。`;
     setPendingChatMessage(prompt);
   };
 

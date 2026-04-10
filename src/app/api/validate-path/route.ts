@@ -3,23 +3,9 @@ import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import type { ValidationChecks, ValidationResponse } from "@/types";
 
 const execFileAsync = promisify(execFile);
-
-interface ValidationChecks {
-  exists: boolean;
-  isDirectory: boolean;
-  isGitRepo: boolean;
-  hasRalphSh: boolean;
-  hasPrdJson: boolean;
-  claudeAvailable: boolean;
-}
-
-interface ValidationResponse {
-  valid: boolean;
-  checks: ValidationChecks;
-  error?: string;
-}
 
 async function pathExists(p: string): Promise<boolean> {
   try {

@@ -66,9 +66,10 @@ class ClaudeSessionManager {
     session.messages.push(assistantMessage);
 
     // Build claude CLI args
-    const args = ["--print", "-p", message, "--output-format", "stream-json"];
+    // claude -p <prompt> --output-format stream-json --verbose --dangerously-skip-permissions [--resume <sessionId>]
+    const args = ["-p", message, "--output-format", "stream-json", "--verbose", "--dangerously-skip-permissions"];
     if (session.claudeSessionId) {
-      args.push("--continue", "--session-id", session.claudeSessionId);
+      args.push("--resume", session.claudeSessionId);
     }
 
     session.status = "busy";
@@ -88,19 +89,29 @@ class ClaudeSessionManager {
       for (const line of lines) {
         try {
           const parsed = JSON.parse(line);
-          if (parsed.type === "system" && parsed.session_id) {
+
+          // Capture session_id from any message
+          if (parsed.session_id && !session.claudeSessionId) {
             session.claudeSessionId = parsed.session_id;
           }
-          if (parsed.type === "content_block_delta" && parsed.delta?.text) {
-            const deltaText = parsed.delta.text as string;
-            session.outputBuffer += deltaText;
-            const lastMsg = session.messages[session.messages.length - 1];
-            if (lastMsg.role === "assistant") {
-              lastMsg.content = session.outputBuffer;
-              lastMsg.status = "streaming";
+
+          // Handle assistant messages with text content
+          if (parsed.type === "assistant" && parsed.message?.content) {
+            for (const block of parsed.message.content) {
+              if (block.type === "text" && block.text) {
+                const deltaText = block.text as string;
+                session.outputBuffer += deltaText;
+                const lastMsg = session.messages[session.messages.length - 1];
+                if (lastMsg.role === "assistant") {
+                  lastMsg.content = session.outputBuffer;
+                  lastMsg.status = "streaming";
+                }
+                this.broadcast(session, { type: "claude-stdout", data: deltaText, timestamp: Date.now() });
+              }
             }
-            this.broadcast(session, { type: "claude-stdout", data: deltaText, timestamp: Date.now() });
           }
+
+          // Handle final result
           if (parsed.type === "result" && parsed.result) {
             session.outputBuffer = parsed.result;
             const lastMsg = session.messages[session.messages.length - 1];
@@ -109,6 +120,7 @@ class ClaudeSessionManager {
             }
           }
         } catch {
+          // Non-JSON output, pass through
           session.outputBuffer += line;
           this.broadcast(session, { type: "claude-stdout", data: line, timestamp: Date.now() });
         }

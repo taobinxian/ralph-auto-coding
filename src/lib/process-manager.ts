@@ -1,22 +1,7 @@
 import { spawn, ChildProcess } from "node:child_process";
 import { v4 as uuidv4 } from "uuid";
 import type { WebSocket } from "ws";
-
-export interface TaskInfo {
-  taskId: string;
-  projectPath: string;
-  pid: number | undefined;
-  startTime: number;
-  status: "running" | "stopped" | "completed";
-}
-
-export interface WsMessage {
-  type: "stdout" | "stderr" | "exit" | "replay";
-  data?: string;
-  timestamp: number;
-  code?: number;
-  lines?: string[];
-}
+import type { TaskInfo, WsMessage } from "@/types";
 
 interface InternalTask extends TaskInfo {
   process: ChildProcess;
@@ -205,5 +190,10 @@ class ProcessManager {
   }
 }
 
-// Singleton instance
-export const processManager = new ProcessManager();
+// Singleton instance — use globalThis to ensure the same instance is shared
+// between server.ts (tsx runtime) and Next.js API routes (bundler runtime)
+const globalKey = "__ralph_process_manager__";
+
+export const processManager: ProcessManager =
+  ((globalThis as Record<string, unknown>)[globalKey] as ProcessManager) ??
+  (((globalThis as Record<string, unknown>)[globalKey] = new ProcessManager()) as ProcessManager);

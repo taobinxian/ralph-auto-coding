@@ -9,6 +9,15 @@ out/
 *.tsbuildinfo
 next-env.d.ts
 
+# Prevent Ralph from creating files in old structure (source is in src/)
+/app/
+/lib/
+/server.ts
+/components/
+
+# Playwright MCP logs
+.playwright-mcp/
+
 # Ralph runtime files
 scripts/ralph/progress.txt
 scripts/ralph/.last-branch

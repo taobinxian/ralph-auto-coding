@@ -2,6 +2,27 @@
 
 You are an autonomous coding agent working on a software project.
 
+## 项目结构（必须遵守）
+
+本项目使用 `src/` 目录结构，**禁止在根目录创建 `app/`、`lib/`、`components/` 等源码目录**。
+
+```
+src/
+├── app/              # Next.js App Router（页面 + API routes）
+│   ├── api/          # 后端 API routes（如 src/app/api/ralph/start/route.ts）
+│   ├── page.tsx      # 主页面
+│   ├── layout.tsx    # 根布局
+│   └── globals.css   # 全局样式
+├── components/       # 前端 React 组件（如 src/components/ProgressPanel.tsx）
+├── lib/              # 后端业务逻辑（如 src/lib/process-manager.ts）
+├── types/            # 共享 TypeScript 类型定义（src/types/index.ts）
+└── server.ts         # 自定义 Next.js 服务器入口（WebSocket + HTTP）
+```
+
+- TypeScript 路径别名：`@/*` → `src/*`（在 import 中使用 `@/components/Foo`、`@/lib/bar`、`@/types`）
+- 配置文件（tsconfig.json、next.config.ts、package.json 等）保留在根目录
+- 文档放在 `docs/` 目录，Ralph 运行时文件在 `scripts/ralph/`
+
 ## Your Task
 
 1. Read the PRD at `prd.json` (in the same directory as this file)
