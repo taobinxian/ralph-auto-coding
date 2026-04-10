@@ -121,3 +121,14 @@ Started: 2026年 4月10日 星期五 18时30分12秒 CST
   - `window.confirm()` 在 Next.js client 组件中可直接使用，用于覆盖确认
   - PRD 操作按钮的状态（preview/saved/saving/error）使用 message index 作为 key 管理
 ---
+
+## 2026-04-10 - US-001 (instance-monitor)
+- 在 `src/types/index.ts` 中添加了 `RalphInstance` 接口和 `InstancesResponse` 接口
+- RalphInstance 字段：instanceId, pid, projectPath, status, startTime, source, progress
+- progress 类型为 `{ projectName, totalStories, completedStories } | null`
+- Files changed: `src/types/index.ts` (modified)
+- **Learnings for future iterations:**
+  - 项目已有预存的 typecheck 错误（@/ 路径映射问题），新增类型只需确认自身文件无错误
+  - RalphInstance.status 与 TaskInfo.status 保持一致：'running' | 'completed' | 'stopped'
+  - RalphInstance.pid 与 TaskInfo.pid 保持一致：number | undefined
+---

@@ -1,161 +1,120 @@
 {
   "project": "RalphDashboard",
-  "branchName": "ralph/dashboard-v2",
-  "description": "Ralph Dashboard V2 - 文件夹选择器、Claude Code 聊天交互、PRD 生成工作流",
+  "branchName": "ralph/instance-monitor",
+  "description": "Ralph 实例监控 - 扫描当前机器所有 Ralph 进程，展示多实例列表与 PRD 进度，支持点击切换详情",
   "userStories": [
     {
       "id": "US-001",
-      "title": "文件夹列表API",
-      "description": "As a developer, I need a backend API to list directory contents so that the frontend can render a file tree.",
+      "title": "RalphInstance 类型定义",
+      "description": "As a developer, I need type definitions for Ralph instances so that the API and UI have a shared contract.",
       "acceptanceCriteria": [
-        "创建 src/app/api/filesystem/list/route.ts，实现 GET 路由",
-        "接收 query param path（默认 /Users），返回 JSON: { path: string, items: Array<{ name: string, type: 'directory', path: string }> }",
-        "只返回目录（不返回文件），按名称字母排序",
-        "默认隐藏以 . 开头的目录（如 .git），通过 showHidden=true 参数可显示",
-        "路径安全校验：必须为绝对路径、不含 ..、不允许访问 /etc /var /sys /private 等系统目录",
-        "在 src/types/index.ts 中添加 DirectoryItem 和 DirectoryListResponse 类型定义",
-        "路径不存在或无权限时返回 { error: string }",
+        "在 src/types/index.ts 中添加 RalphInstance 接口，字段如下：instanceId: string, pid: number | undefined, projectPath: string, status: 'running' | 'completed' | 'stopped', startTime: number (毫秒时间戳，与现有 TaskInfo.startTime 格式一致), source: 'dashboard' | 'external'",
+        "添加可选 progress 字段：{ projectName: string, totalStories: number, completedStories: number } | null",
+        "添加 InstancesResponse 接口：{ instances: RalphInstance[] }",
+        "注意：status 类型只有 'running' | 'completed' | 'stopped' 三种，与现有 TaskInfo.status 保持一致，不要新增 'failed'",
         "Typecheck passes"
       ],
       "priority": 1,
       "passes": true,
-      "notes": "项目使用 src/ 目录结构，@/* 映射到 src/*。参考现有 src/app/api/validate-path/route.ts 的路径安全校验模式。"
+      "notes": "纯类型定义，无逻辑变更。参考现有 TaskInfo 类型：pid 是 number | undefined，startTime 是 number（Date.now() 毫秒时间戳）。保持一致。"
     },
     {
       "id": "US-002",
-      "title": "文件夹选择器UI组件",
-      "description": "As a user, I want to browse and select a project folder visually so that I don't need to type the full path manually.",
+      "title": "扫描系统 Ralph 进程 API",
+      "description": "As a user, I want the backend to scan all Ralph processes on the machine so that I can see all running instances.",
       "acceptanceCriteria": [
-        "创建 src/components/FolderPicker.tsx 组件",
-        "在 src/app/page.tsx 路径输入框旁添加「浏览」按钮，点击后打开 FolderPicker Modal 弹窗",
-        "弹窗内展示文件树，支持点击目录展开/折叠子目录（懒加载，点击时调用 GET /api/filesystem/list）",
-        "顶部显示当前浏览路径的面包屑导航（如 / Users / taobinxian / my-project），点击面包屑可跳转",
-        "目录旁显示标识图标：检测到子目录含 .git 的显示 Git 标识（蓝色圆点），含 scripts/ralph 的显示 Ralph 标识（绿色圆点）",
-        "底部有「选择」和「取消」按钮，点击选择将路径填入输入框并关闭弹窗，自动触发路径校验",
-        "保留现有手动输入路径功能不变",
-        "Typecheck passes",
-        "Verify in browser using dev-browser skill"
+        "创建 src/app/api/ralph/instances/route.ts，实现 GET 路由",
+        "第一步：调用 ProcessManager.getAll() 获取所有 Dashboard 管理的任务，为每个任务构建 RalphInstance 对象（source: 'dashboard'，instanceId 使用 taskId）",
+        "第二步：通过 child_process.execSync('ps -eo pid,lstart,command') 扫描进程（此命令在 macOS 和 Linux 上均可用），用正则匹配包含 ralph.sh 的进程行，过滤掉 grep 自身的进程（命令中包含 'grep' 的行跳过）",
+        "第三步：从 ps 输出中解析 PID（第一列数字），然后获取进程的 cwd 作为 projectPath。抽取辅助函数 getProcessCwd(pid: number): string | null 封装跨平台逻辑：Linux（process.platform === 'linux'）使用 fs.readlinkSync('/proc/<PID>/cwd')；macOS（process.platform === 'darwin'）使用 execSync('lsof -a -p <PID> -d cwd -Fn 2>/dev/null')（-a 表示 AND 条件，-d cwd 只查 cwd 文件描述符），输出中取 'n' 开头的行去掉首字符 'n' 即为 cwd 路径。两种方式失败时均返回 null。注意：ralph.sh 是通过 spawn('bash', [scriptPath], { cwd: projectPath }) 启动的，命令行参数中没有 projectPath，必须通过上述方式获取 cwd",
+        "第四步：合并去重 — 将 ps 扫描结果中的 PID 与 ProcessManager 任务的 PID 对比，已在 ProcessManager 中的跳过（避免重复），仅将外部进程添加为 source: 'external' 的实例（instanceId 用 'ext-{pid}'）",
+        "外部进程的 startTime 从 ps -eo lstart 列解析（格式如 'Thu Apr 10 18:30:12 2026'），用 new Date(lstart).getTime() 转为毫秒时间戳",
+        "外部进程的 status 固定为 'running'（因为 ps 只能看到运行中的进程）",
+        "如果 getProcessCwd 返回 null（进程已退出或无权限），跳过该进程不加入列表",
+        "返回 { instances: RalphInstance[] }，按 startTime 降序排列（最新的在前）",
+        "Typecheck passes"
       ],
       "priority": 2,
-      "passes": true,
-      "notes": "Git/Ralph 标识检测可通过额外调用 list API（附加 showHidden=true）检查子目录中是否有 .git 和 scripts 来实现，或后端在 list 响应中增加 hasGit/hasRalph 标记。推荐后端增加标记以减少前端请求。"
+      "passes": false,
+      "notes": "关键点：ralph.sh 是通过 cwd 指定 projectPath 的，命令行参数只有 '--tool claude maxIterations'，所以不能从 ps 命令行参数中解析 projectPath。getProcessCwd 辅助函数封装跨平台逻辑：Linux 用 fs.readlinkSync('/proc/PID/cwd')（同步、无子进程开销）；macOS 用 lsof -a -p PID -d cwd -Fn（-a=AND, -d cwd=只查 cwd 描述符, -Fn=只输出文件名），输出示例两行 'p1234\\nn/Users/foo/project'，取 n 开头行去掉首字符。ps -eo lstart 在两个平台上都输出完整的启动时间字符串。合并时注意 ProcessManager 中 pid 可能是 undefined（进程已退出），此时不参与 PID 匹配。"
     },
     {
       "id": "US-003",
-      "title": "Claude Code会话管理器与API",
-      "description": "As a developer, I need backend APIs to create and manage Claude Code sessions so that the frontend can interact with Claude Code.",
+      "title": "实例 API 附加 PRD 进度摘要",
+      "description": "As a developer, I want the instances API to include progress summaries so that the frontend needs only one request.",
       "acceptanceCriteria": [
-        "创建 src/lib/claude-session-manager.ts 单例模块",
-        "在 src/types/index.ts 中添加 ChatMessage 类型: { role: 'user' | 'assistant', content: string, timestamp: number, status: 'pending' | 'streaming' | 'done' }",
-        "在 src/types/index.ts 中添加 SessionInfo 类型: { sessionId: string, projectPath: string, status: 'idle' | 'busy', messages: ChatMessage[], createdAt: number }",
-        "create(projectPath: string) 方法：创建新会话，返回 sessionId，不启动进程",
-        "send(sessionId: string, message: string) 方法：用 child_process.spawn 启动 claude --print -p <message> --output-format stream-json（首次）或附加 --continue --session-id（后续），在 projectPath 目录下执行，返回 { success: boolean }",
-        "stop(sessionId: string) 方法：终止当前运行中的 Claude 进程",
-        "getSession(sessionId: string) 方法：返回 SessionInfo（含消息历史）",
-        "getAll() 方法：返回所有会话的 SessionInfo 列表",
-        "创建 src/app/api/claude/create/route.ts: POST { projectPath } → { sessionId }",
-        "创建 src/app/api/claude/send/route.ts: POST { sessionId, message } → { success }",
-        "创建 src/app/api/claude/stop/route.ts: POST { sessionId } → { success }",
-        "创建 src/app/api/claude/history/route.ts: GET ?sessionId=xxx → { messages: ChatMessage[] }",
+        "在 US-002 创建的 GET /api/ralph/instances 路由中，为每个实例附加 progress 字段",
+        "对每个实例的 projectPath，尝试读取 {projectPath}/scripts/ralph/prd.json 文件",
+        "读取成功时解析 JSON，提取 project 字段作为 projectName，计算 totalStories = userStories.length，completedStories = userStories.filter(s => s.passes === true).length",
+        "读取失败（文件不存在、JSON 解析失败等）时 progress 字段设为 null，不抛异常，不影响其他实例",
+        "对 projectPath 执行安全校验：必须为绝对路径、不含 '..'、不在系统目录下（/etc, /var, /sys, /proc, /dev, /private）。参考现有 src/app/api/validate-path/route.ts 的校验模式",
         "Typecheck passes"
       ],
       "priority": 3,
-      "passes": true,
-      "notes": "Claude CLI 参数参考：claude --print -p 'message' 执行单次非交互对话；--continue --session-id <id> 延续已有会话上下文；--output-format stream-json 输出流式 JSON。会话管理器模式参考现有 src/lib/process-manager.ts。同一会话同时只允许一个 Claude 进程运行。"
+      "passes": false,
+      "notes": "与 US-002 合并到同一个 route 文件中实现。prd.json 中 userStories 数组每项有 passes: boolean 字段，用它判断完成状态。使用 fs.readFile + JSON.parse，用 try-catch 包裹单个实例的读取，确保一个失败不影响其余。"
     },
     {
       "id": "US-004",
-      "title": "Claude会话WebSocket流式推送",
-      "description": "As a developer, I need WebSocket integration for Claude sessions so that the frontend can receive streaming output.",
+      "title": "InstanceList 实例列表 UI 组件",
+      "description": "As a user, I want to see a list of all running Ralph instances so that I can monitor them at a glance.",
       "acceptanceCriteria": [
-        "扩展 src/server.ts 的 WebSocket upgrade 处理：除了 /api/ralph/ws 外，新增 /api/claude/ws?sessionId=xxx 端点",
-        "ClaudeSessionManager 的 send() 方法中监听 Claude 子进程 stdout data 事件，实时广播给该 session 的所有 WebSocket 订阅者",
-        "WebSocket 消息格式: { type: 'claude-stdout' | 'claude-done' | 'claude-error', data?: string, timestamp: number }",
-        "subscribe(sessionId, ws) 和 unsubscribe(sessionId, ws) 方法管理 WebSocket 连接",
-        "Claude 进程完成后发送 { type: 'claude-done' } 消息",
-        "Claude 进程出错时发送 { type: 'claude-error', data: errorMessage }",
-        "新连接建立时，如果会话有正在运行的进程，发送已产生的输出缓冲",
-        "Typecheck passes"
+        "创建 src/components/InstanceList.tsx 组件",
+        "接收 props：instances: RalphInstance[]、selectedId: string | null、onSelect: (instanceId: string) => void",
+        "水平卡片列表布局（flex row, overflow-x: auto, gap-3），支持横向滚动",
+        "每个卡片显示：项目名称（从 projectPath 用 split('/').pop() 取最后一级目录名）、运行状态彩色圆点（running=绿色 bg-green-500, completed=蓝色 bg-blue-500, stopped=灰色 bg-gray-500）、PRD 进度（文本 '3/6' 格式 + 进度条 div 宽度百分比）、来源标签（source === 'dashboard' 显示蓝色小 badge，source === 'external' 显示橙色小 badge）、启动时间（用 Date.now() - startTime 计算相对时间，格式如 '5分钟前'、'2小时前'、'1天前'）",
+        "当 progress 为 null 时，进度区域显示 '无 PRD' 灰色文本",
+        "选中卡片（instanceId === selectedId）加 ring-2 ring-blue-500 高亮边框",
+        "点击卡片调用 onSelect(instance.instanceId)",
+        "instances 为空数组时显示 '暂无运行中的 Ralph 实例' 灰色提示文字",
+        "使用 Tailwind CSS 深色主题（bg-[#2d2d2d] 卡片背景），与现有页面风格一致",
+        "组件加 'use client' 指令",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
       ],
       "priority": 4,
-      "passes": true,
-      "notes": "复用 process-manager.ts 中 subscribe/unsubscribe/broadcast 的模式。stream-json 输出格式每行是一个 JSON 对象，需要解析 type 字段（如 assistant/result/content_block_delta）提取文本内容。"
+      "passes": false,
+      "notes": "startTime 是毫秒时间戳（number 类型），直接用 Date.now() - startTime 计算差值。相对时间格式化：<60秒='刚刚', <60分='X分钟前', <24小时='X小时前', 否则='X天前'。"
     },
     {
       "id": "US-005",
-      "title": "安装Markdown依赖并创建聊天UI组件",
-      "description": "As a user, I want a chat interface to interact with Claude Code so that I can ask questions within the project context.",
+      "title": "页面布局改造 - 集成实例列表与轮询",
+      "description": "As a user, I want the page to show an instance list at the top with auto-refresh so I can monitor all instances.",
       "acceptanceCriteria": [
-        "安装依赖：react-markdown, react-syntax-highlighter, @types/react-syntax-highlighter",
-        "创建 src/components/ChatPanel.tsx 聊天组件",
-        "聊天界面采用气泡式布局：用户消息靠右蓝色气泡，Claude 回复靠左灰色气泡",
-        "Claude 回复内容使用 react-markdown 渲染 Markdown（代码块用 react-syntax-highlighter 语法高亮）",
-        "底部输入框支持多行输入（Shift+Enter 换行，Enter 发送），发送时调用 POST /api/claude/send",
-        "发送消息后显示「思考中...」加载指示器（脉冲动画）",
-        "通过 WebSocket 连接 /api/claude/ws?sessionId=xxx 实时接收 Claude 输出，流式追加到当前 assistant 气泡中",
-        "进程完成后（收到 claude-done 消息）加载指示器消失，消息状态变为完成",
-        "在 src/app/page.tsx 右侧区域增加 Tab 切换：「终端输出」|「Claude 对话」，默认显示终端输出",
-        "选择项目路径并校验通过后，自动调用 POST /api/claude/create 创建会话",
-        "消息列表自动滚动到底部",
+        "在 src/app/page.tsx 中添加 instances state: useState<RalphInstance[]>([])",
+        "添加 selectedInstanceId state: useState<string | null>(null)",
+        "添加 useEffect 实现轮询：页面加载时立即调用 GET /api/ralph/instances 获取列表，然后每 5 秒轮询一次。使用 useRef 保存 interval ID，组件卸载时 clearInterval。此轮询替代现有的 /api/ralph/status 轮询（删除现有 fetchStatus 回调和对应的 useEffect + pollRef），改为从 instances 中查找 runningTask：const dashboardRunning = instances.find(i => i.source === 'dashboard' && i.status === 'running')",
+        "轮询回调中：更新 instances state，但不重置 selectedInstanceId（保持选中状态）",
+        "首次加载时（selectedInstanceId === null 且 instances 非空）：自动选中第一个实例（设置 selectedInstanceId = instances[0].instanceId），同时从选中实例恢复 path state 和触发 validate",
+        "InstanceList 渲染在 <main> 标签内、标题之后，不受 isFullyValid 门控影响。即使用户没有输入路径，只要有运行中的实例就能看到实例列表",
+        "现有的启动新任务功能区域（路径输入、校验按钮、迭代次数、启动/停止按钮等，即 page.tsx 第 222-378 行）保持原样不变，不做可折叠改造（保持简单，避免过度重构）",
+        "主内容区域（ProgressPanel + TerminalOutput/ChatPanel 的 flex 布局）的渲染条件从 isFullyValid 改为 isFullyValid || selectedInstanceId !== null（选中了实例也要显示内容区域）",
+        "启动新任务成功后（handleStart 回调），不需要手动追加实例，等下次轮询自动出现",
         "Typecheck passes",
         "Verify in browser using dev-browser skill"
       ],
       "priority": 5,
-      "passes": true,
-      "notes": "react-markdown 需要配合 remarkGfm 插件支持 GFM 表格和删除线。react-syntax-highlighter 使用 Prism 主题（如 oneDark）。注意 react-markdown 不要开启 allowDangerousHtml 以防 XSS。"
+      "passes": false,
+      "notes": "重要变更：删除现有的 fetchStatus/pollRef 轮询逻辑（第 80-95 行、第 122-135 行），统一使用 instances 轮询替代。现有 recoverState useEffect（第 98-119 行）也可删除，因为 instances 轮询会覆盖恢复逻辑。runningTask state 可以保留但改为从 instances 中派生。InstanceList 必须放在 isFullyValid 门控之外，否则未输入路径时看不到实例列表。"
     },
     {
       "id": "US-006",
-      "title": "PRD生成表单UI",
-      "description": "As a user, I want a dedicated form to describe features and generate a PRD so that I can quickly go from idea to requirements.",
+      "title": "实例选中与详情切换",
+      "description": "As a user, I want to click an instance card and see its terminal output and progress details.",
       "acceptanceCriteria": [
-        "创建 src/components/PrdForm.tsx 组件",
-        "在 src/app/page.tsx 控制区域（启动 Ralph 按钮旁）添加「生成 PRD」按钮",
-        "点击后弹出 Modal 表单，字段：项目名称（预填当前项目目录名）、功能描述（多行文本域，至少 4 行高，placeholder: '描述你想要的功能，例如：添加用户通知系统，支持站内通知和邮件通知'）",
-        "点击「生成」按钮后：关闭弹窗，自动切换到 Claude 对话 Tab",
-        "向 Claude 会话发送预构建 prompt: '请为以下功能生成 Ralph 格式的 prd.json：\\n\\n项目名称：{projectName}\\n功能描述：{description}\\n\\n要求：输出完整的 prd.json JSON 代码块，遵循 Ralph PRD 格式（包含 project、branchName、description、userStories 数组），每个 story 足够小可在一次 Ralph 迭代内完成，验收标准具体可验证，最后一条必须是 Typecheck passes。'",
-        "Claude 的回复在聊天面板中实时展示生成过程",
+        "在 src/app/page.tsx 中，根据 selectedInstanceId 从 instances 数组中找到选中的实例对象：const selectedInstance = instances.find(i => i.instanceId === selectedInstanceId) ?? null",
+        "计算 ProgressPanel 的 projectPath：const progressPath = selectedInstance?.projectPath || path。注意：如果 progressPath 为空字符串，不渲染 ProgressPanel（避免空路径请求报错）",
+        "ProgressPanel 已经接受 projectPath prop 且依赖 [projectPath] 重新 fetch，无需修改 ProgressPanel 组件本身。但注意：当 projectPath 指向没有 prd.json 的目录时，ProgressPanel 会显示红色错误面板，这是可接受的行为（提示用户该项目无 PRD）",
+        "计算 TerminalOutput 的 taskId：如果 selectedInstance?.source === 'dashboard' 则传 selectedInstance.instanceId（即 taskId），如果 selectedInstance?.source === 'external' 或 selectedInstance === null 则传 null。绝对不要将 'ext-{pid}' 格式的 instanceId 传给 TerminalOutput",
+        "TerminalOutput 已有 prevTaskIdRef 机制在 taskId 变化时自动断开旧 WebSocket 并建新连接，无需修改 TerminalOutput 组件本身",
+        "当 selectedInstance?.source === 'external' 时，不渲染 TerminalOutput，改为在终端输出区域显示提示：'外部启动的 Ralph 实例，不支持查看终端输出'，使用与 TerminalOutput 相同的外观容器（深色背景 bg-[#1e1e1e]、圆角边框），内部灰色文本居中",
+        "无选中实例且 isFullyValid 也为 false 时，整个内容区域显示引导文本：'请从上方列表选择一个实例，或启动新任务'",
         "Typecheck passes",
         "Verify in browser using dev-browser skill"
       ],
       "priority": 6,
-      "passes": true,
-      "notes": "项目目录名可从当前 projectPath 中用 path.basename() 提取（前端用字符串分割）。"
-    },
-    {
-      "id": "US-007",
-      "title": "PRD保存API",
-      "description": "As a developer, I need a backend API to save PRD JSON to the project's prd.json file.",
-      "acceptanceCriteria": [
-        "创建 src/app/api/ralph/save-prd/route.ts: POST 路由",
-        "接收 { projectPath: string, prd: object }，校验 projectPath 为绝对路径且不含 ..",
-        "校验 prd 对象必须包含 project、branchName、userStories 字段",
-        "将 prd 对象 JSON.stringify（2 空格缩进）写入 <projectPath>/scripts/ralph/prd.json",
-        "写入前检查文件是否已存在，响应中返回 { success: boolean, overwritten: boolean }",
-        "写入失败时返回 { success: false, error: string }",
-        "Typecheck passes"
-      ],
-      "priority": 7,
-      "passes": true,
-      "notes": ""
-    },
-    {
-      "id": "US-008",
-      "title": "聊天中PRD检测预览与保存",
-      "description": "As a user, I want to preview and save PRD from Claude's chat response so that Ralph can execute it.",
-      "acceptanceCriteria": [
-        "在 ChatPanel.tsx 中，Claude 回复渲染后检测消息内容中的 JSON 代码块（正则匹配 ```json ... ```）",
-        "解析 JSON 并验证是否包含 project、branchName、userStories 字段，验证通过则在该消息气泡下方显示操作按钮区",
-        "显示「预览 PRD」按钮，点击后在消息下方展开结构化预览面板：项目名、分支名、每个用户故事的 ID/标题/验收标准（可折叠）",
-        "显示「保存为 prd.json」按钮，点击时先弹出确认提示（若项目已有 prd.json 则提示将覆盖），确认后调用 POST /api/ralph/save-prd",
-        "保存成功后按钮变为绿色「已保存」状态（禁用），并在页面控制区域显示「PRD 已就绪」绿色徽章",
-        "保存失败时显示红色错误提示",
-        "Typecheck passes",
-        "Verify in browser using dev-browser skill"
-      ],
-      "priority": 8,
-      "passes": true,
-      "notes": "PRD 检测应在每次 assistant 消息完成（收到 claude-done）后执行，不在流式过程中检测。"
+      "passes": false,
+      "notes": "关键点：ProgressPanel 和 TerminalOutput 组件本身不需要修改。external 实例的 instanceId 是 'ext-{pid}' 格式，不是有效的 taskId，必须传 null 给 TerminalOutput。当 selectedInstance 在 instances 数组中找不到时（实例已消失），selectedInstance 为 null，此时 progressPath fallback 到 path（用户手动输入的路径），taskId 传 null — 这是正确的降级行为。如果 path 也为空，则不渲染 ProgressPanel。"
     }
   ]
 }
