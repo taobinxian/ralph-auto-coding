@@ -108,3 +108,16 @@ Started: 2026年 4月10日 星期五 18时30分12秒 CST
   - `access()` 用于检测文件是否已存在（判断 overwritten），比 stat 更轻量
   - 路径安全校验模式与 validate-path、filesystem/list 一致：绝对路径 + 禁止 `..` + 阻断系统目录
 ---
+
+## 2026-04-10 - US-008
+- 在 ChatPanel.tsx 中实现 PRD 检测：assistant 消息完成后（status === "done"），用正则匹配 ```json ... ``` 代码块并解析验证是否含 project/branchName/userStories 字段
+- 添加「预览 PRD」按钮，展开结构化预览面板：项目名、分支名、每个 story 可折叠显示 ID/标题/验收标准
+- 添加「保存为 prd.json」按钮，确认后调用 POST /api/ralph/save-prd，成功后变为绿色「已保存」禁用状态
+- 在 page.tsx 控制区域添加 `prdReady` 状态和「PRD 已就绪」绿色徽章，通过 `onPrdSaved` 回调从 ChatPanel 触发
+- Files changed: `src/components/ChatPanel.tsx` (modified), `src/app/page.tsx` (modified), `scripts/ralph/prd.json` (modified)
+- **Learnings for future iterations:**
+  - PRD 检测应在 `status === "done"` 时执行（不在流式过程中），避免解析不完整 JSON
+  - `PrdStoryItem` 作为独立子组件可使用自己的 `useState` 管理折叠状态
+  - `window.confirm()` 在 Next.js client 组件中可直接使用，用于覆盖确认
+  - PRD 操作按钮的状态（preview/saved/saving/error）使用 message index 作为 key 管理
+---

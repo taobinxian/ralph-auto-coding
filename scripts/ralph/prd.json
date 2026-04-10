@@ -154,7 +154,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 8,
-      "passes": false,
+      "passes": true,
       "notes": "PRD 检测应在每次 assistant 消息完成（收到 claude-done）后执行，不在流式过程中检测。"
     }
   ]

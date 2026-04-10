@@ -175,6 +175,7 @@ export default function Home() {
   };
 
   const [pendingChatMessage, setPendingChatMessage] = useState<string | null>(null);
+  const [prdReady, setPrdReady] = useState(false);
 
   const handlePrdGenerate = (projectName: string, description: string) => {
     setPrdFormOpen(false);
@@ -331,6 +332,13 @@ export default function Home() {
                 生成 PRD
               </button>
 
+              {prdReady && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-green-100 px-3 py-1 text-xs font-medium text-green-700">
+                  <span className="h-2 w-2 rounded-full bg-green-500" />
+                  PRD 已就绪
+                </span>
+              )}
+
               {isRunning && (
                 <span className="inline-flex items-center gap-2 text-sm text-blue-600">
                   <span className="relative flex h-2.5 w-2.5">
@@ -403,8 +411,10 @@ export default function Home() {
             ) : (
               <ChatPanel
                 sessionId={claudeSessionId}
+                projectPath={path}
                 pendingMessage={pendingChatMessage}
                 onPendingMessageConsumed={() => setPendingChatMessage(null)}
+                onPrdSaved={() => setPrdReady(true)}
               />
             )}
           </div>

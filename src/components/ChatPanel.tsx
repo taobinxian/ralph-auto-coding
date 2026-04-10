@@ -7,13 +7,72 @@ import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import { oneDark } from "react-syntax-highlighter/dist/esm/styles/prism";
 import type { ChatMessage, ClaudeWsMessage } from "@/types";
 
-interface ChatPanelProps {
-  sessionId: string | null;
-  pendingMessage?: string | null;
-  onPendingMessageConsumed?: () => void;
+interface PrdData {
+  project: string;
+  branchName: string;
+  description?: string;
+  userStories: Array<{
+    id: string;
+    title: string;
+    description?: string;
+    acceptanceCriteria?: string[];
+    priority?: number;
+    passes?: boolean;
+  }>;
 }
 
-export default function ChatPanel({ sessionId, pendingMessage, onPendingMessageConsumed }: ChatPanelProps) {
+interface ChatPanelProps {
+  sessionId: string | null;
+  projectPath?: string;
+  pendingMessage?: string | null;
+  onPendingMessageConsumed?: () => void;
+  onPrdSaved?: () => void;
+}
+
+function PrdStoryItem({ story }: { story: PrdData["userStories"][number] }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className="rounded border border-gray-700 bg-gray-800">
+      <button
+        onClick={() => setExpanded(!expanded)}
+        className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-gray-750"
+      >
+        <span className="text-gray-500">{expanded ? "▼" : "▶"}</span>
+        <span className="font-medium text-gray-200">{story.id}</span>
+        <span className="text-gray-400">—</span>
+        <span className="text-gray-300 truncate">{story.title}</span>
+      </button>
+      {expanded && story.acceptanceCriteria && (
+        <ul className="border-t border-gray-700 px-3 py-2 space-y-1">
+          {story.acceptanceCriteria.map((ac, j) => (
+            <li key={j} className="text-xs text-gray-400 pl-4 relative before:absolute before:left-1 before:top-1.5 before:h-1 before:w-1 before:rounded-full before:bg-gray-600">
+              {ac}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Extract PRD JSON from a message's ```json ... ``` code blocks */
+function extractPrd(content: string): PrdData | null {
+  const regex = /```json\s*\n([\s\S]*?)```/g;
+  let match;
+  while ((match = regex.exec(content)) !== null) {
+    try {
+      const parsed = JSON.parse(match[1]);
+      if (parsed.project && parsed.branchName && Array.isArray(parsed.userStories)) {
+        return parsed as PrdData;
+      }
+    } catch {
+      // not valid JSON, try next block
+    }
+  }
+  return null;
+}
+
+export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPendingMessageConsumed, onPrdSaved }: ChatPanelProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
@@ -21,6 +80,12 @@ export default function ChatPanel({ sessionId, pendingMessage, onPendingMessageC
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // PRD preview/save state per message index
+  const [previewOpen, setPreviewOpen] = useState<Record<number, boolean>>({});
+  const [savedMessages, setSavedMessages] = useState<Set<number>>(new Set());
+  const [savingIndex, setSavingIndex] = useState<number | null>(null);
+  const [saveError, setSaveError] = useState<Record<number, string>>({});
 
   // Auto-scroll to bottom
   const scrollToBottom = useCallback(() => {
@@ -235,54 +300,144 @@ export default function ChatPanel({ sessionId, pendingMessage, onPendingMessageC
           <p className="text-gray-500 text-sm">会话已创建，输入消息开始对话。</p>
         )}
 
-        {messages.map((msg, i) => (
-          <div
-            key={i}
-            className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
-          >
-            <div
-              className={`max-w-[80%] rounded-lg px-4 py-2.5 text-sm ${
-                msg.role === "user"
-                  ? "bg-blue-600 text-white"
-                  : "bg-gray-800 text-gray-200"
-              }`}
-            >
-              {msg.role === "user" ? (
-                <p className="whitespace-pre-wrap">{msg.content}</p>
-              ) : (
-                <div className="prose prose-invert prose-sm max-w-none [&_pre]:my-2 [&_pre]:p-0 [&_pre]:bg-transparent">
-                  <ReactMarkdown
-                    remarkPlugins={[remarkGfm]}
-                    components={{
-                      code({ className, children, ...props }) {
-                        const match = /language-(\w+)/.exec(className || "");
-                        const codeString = String(children).replace(/\n$/, "");
-                        if (match) {
-                          return (
-                            <SyntaxHighlighter
-                              style={oneDark}
-                              language={match[1]}
-                              PreTag="div"
-                            >
-                              {codeString}
-                            </SyntaxHighlighter>
+        {messages.map((msg, i) => {
+          const prd = msg.role === "assistant" && msg.status === "done" ? extractPrd(msg.content) : null;
+          const isPreviewOpen = previewOpen[i] ?? false;
+          const isSaved = savedMessages.has(i);
+          const isSaving = savingIndex === i;
+
+          return (
+            <div key={i}>
+              <div className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
+                <div
+                  className={`max-w-[80%] rounded-lg px-4 py-2.5 text-sm ${
+                    msg.role === "user"
+                      ? "bg-blue-600 text-white"
+                      : "bg-gray-800 text-gray-200"
+                  }`}
+                >
+                  {msg.role === "user" ? (
+                    <p className="whitespace-pre-wrap">{msg.content}</p>
+                  ) : (
+                    <div className="prose prose-invert prose-sm max-w-none [&_pre]:my-2 [&_pre]:p-0 [&_pre]:bg-transparent">
+                      <ReactMarkdown
+                        remarkPlugins={[remarkGfm]}
+                        components={{
+                          code({ className, children, ...props }) {
+                            const match = /language-(\w+)/.exec(className || "");
+                            const codeString = String(children).replace(/\n$/, "");
+                            if (match) {
+                              return (
+                                <SyntaxHighlighter
+                                  style={oneDark}
+                                  language={match[1]}
+                                  PreTag="div"
+                                >
+                                  {codeString}
+                                </SyntaxHighlighter>
+                              );
+                            }
+                            return (
+                              <code className={className} {...props}>
+                                {children}
+                              </code>
+                            );
+                          },
+                        }}
+                      >
+                        {msg.content}
+                      </ReactMarkdown>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* PRD action buttons */}
+              {prd && (
+                <div className="mt-2 ml-0 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => setPreviewOpen((prev) => ({ ...prev, [i]: !prev[i] }))}
+                      className="rounded-md border border-gray-600 px-3 py-1.5 text-xs font-medium text-gray-300 hover:bg-gray-700 transition-colors"
+                    >
+                      {isPreviewOpen ? "收起预览" : "预览 PRD"}
+                    </button>
+                    {isSaved ? (
+                      <span className="rounded-md bg-green-700 px-3 py-1.5 text-xs font-medium text-green-100 cursor-default">
+                        已保存
+                      </span>
+                    ) : (
+                      <button
+                        onClick={async () => {
+                          if (!projectPath) return;
+                          // Confirm if overwriting
+                          const confirmed = window.confirm(
+                            "将保存 PRD 到项目的 scripts/ralph/prd.json。如果文件已存在，将被覆盖。确认保存？"
                           );
-                        }
-                        return (
-                          <code className={className} {...props}>
-                            {children}
-                          </code>
-                        );
-                      },
-                    }}
-                  >
-                    {msg.content}
-                  </ReactMarkdown>
+                          if (!confirmed) return;
+
+                          setSavingIndex(i);
+                          setSaveError((prev) => {
+                            const next = { ...prev };
+                            delete next[i];
+                            return next;
+                          });
+
+                          try {
+                            const res = await fetch("/api/ralph/save-prd", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ projectPath, prd }),
+                            });
+                            const data: { success: boolean; error?: string } = await res.json();
+                            if (data.success) {
+                              setSavedMessages((prev) => new Set(prev).add(i));
+                              onPrdSaved?.();
+                            } else {
+                              setSaveError((prev) => ({ ...prev, [i]: data.error || "保存失败" }));
+                            }
+                          } catch {
+                            setSaveError((prev) => ({ ...prev, [i]: "网络错误，保存失败" }));
+                          } finally {
+                            setSavingIndex(null);
+                          }
+                        }}
+                        disabled={isSaving || !projectPath}
+                        className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50 transition-colors"
+                      >
+                        {isSaving ? "保存中..." : "保存为 prd.json"}
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Save error */}
+                  {saveError[i] && (
+                    <p className="text-xs text-red-400">{saveError[i]}</p>
+                  )}
+
+                  {/* PRD Preview panel */}
+                  {isPreviewOpen && (
+                    <div className="rounded-lg border border-gray-700 bg-gray-900 p-4 text-sm text-gray-200">
+                      <div className="mb-3 space-y-1">
+                        <p><span className="text-gray-400">项目名称：</span>{prd.project}</p>
+                        <p><span className="text-gray-400">分支名：</span><code className="text-xs bg-gray-800 px-1.5 py-0.5 rounded">{prd.branchName}</code></p>
+                        {prd.description && (
+                          <p><span className="text-gray-400">描述：</span>{prd.description}</p>
+                        )}
+                      </div>
+                      <p className="mb-2 text-xs text-gray-400">用户故事 ({prd.userStories.length})</p>
+                      <div className="space-y-2">
+                        {prd.userStories.map((story) => (
+                          <PrdStoryItem key={story.id} story={story} />
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
-          </div>
-        ))}
+          );
+        })}
 
         {/* Thinking indicator */}
         {sending && !streaming && (
