@@ -80,7 +80,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 4,
-      "passes": false,
+      "passes": true,
       "notes": "独立组件，不依赖 ChatPanel 重构。可先用 mock 数据测试。"
     },
     {

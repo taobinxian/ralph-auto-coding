@@ -8,6 +8,7 @@ Started: 2026年 4月10日 星期五 20时13分54秒 CST
 - stdout 解析使用行缓冲（stdoutRemainder）处理 JSON 流
 - 单例模式通过 globalThis 实现（避免 HMR 重建实例）
 - formatRelativeTime 公共函数在 src/lib/format-utils.ts，InstanceList 和 ChatPanel 共用
+- chat/ 子组件目录：src/components/chat/，存放 ThinkingBlock、ToolCallBlock、ToolResultBlock、DiffView 等
 ---
 
 ## 2026-04-10 - US-001
@@ -39,4 +40,14 @@ Started: 2026年 4月10日 星期五 20时13分54秒 CST
   - User 消息使用绿色 ❯ 提示符 + font-mono，Assistant 消息使用蓝色 Claude 标签 + prose Markdown
   - 每条消息右上角显示相对时间戳（formatRelativeTime）
   - PRD 操作按钮和预览面板保持原有逻辑不变，只调整了外层容器位置
+---
+
+## 2026-04-10 - US-004
+- What was implemented: 创建 src/components/chat/ThinkingBlock.tsx 思考过程可折叠展示组件
+- Files changed: src/components/chat/ThinkingBlock.tsx (新建)
+- **Learnings for future iterations:**
+  - chat/ 子组件目录已创建（src/components/chat/），后续 US-005、US-006、US-009 组件放这里
+  - ThinkingBlock 使用 useEffect 在 isComplete 变为 true 时自动折叠，streaming 期间默认展开
+  - 复用了 react-markdown + remark-gfm 做 Markdown 渲染，与 ChatPanel 一致
+  - prose prose-invert 类用于 Markdown 内容的暗色主题排版
 ---
