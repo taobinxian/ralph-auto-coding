@@ -10,6 +10,8 @@ Started: 2026年 4月10日 星期五 18时30分12秒 CST
 - `DirectoryItem` 类型支持可选的 `hasGit`/`hasRalph` 标记，后端通过 `access()` 检测子目录是否包含 `.git` 或 `scripts/ralph`
 - UI 组件使用递归 TreeList 模式实现可展开的文件树
 - Claude 会话管理器 `src/lib/claude-session-manager.ts` 是单例模式，参考 `process-manager.ts`
+- WebSocket 端点通过 `server.ts` 的 `upgrade` 事件处理，每个功能创建独立的 `WebSocketServer({ noServer: true })`
+- Claude WS 消息类型 `ClaudeWsMessage` 在 `src/types/index.ts` 中定义，格式为 `{ type: 'claude-stdout' | 'claude-done' | 'claude-error', data?, timestamp }`
 - Claude CLI 参数：`--print -p <msg> --output-format stream-json`，续会话用 `--continue --session-id <id>`
 - stream-json 输出每行是 JSON，通过 `content_block_delta` 的 `delta.text` 提取流式文本，`session_id` 从 `system` 类型消息获取
 ---
@@ -48,4 +50,19 @@ Started: 2026年 4月10日 星期五 18时30分12秒 CST
   - `getSession()` 返回 `null`（不是 `undefined`），与 `process-manager.ts` 的 `getTask()` 返回 `undefined` 不同，注意一致性
   - `InternalSession` 使用 `currentProcess` 字段名（linter 重命名了 `process` 字段），区别于 `InternalTask` 的 `process` 字段
   - Claude stream-json 的 session_id 在 `type: "system"` 消息中（linter 修正了从 `session_id` 字段改为检查 `type === "system"`）
+---
+
+## 2026-04-10 - US-004
+- 扩展了 `ClaudeSessionManager` 添加 WebSocket 支持：`subscribe()`, `unsubscribe()`, `broadcast()` 方法
+- 添加 `wsOutputBuffer` 缓冲区，新连接可重放已有输出
+- `send()` 方法中 stdout data 实时广播 `claude-stdout` 消息
+- 进程完成发送 `claude-done`，出错发送 `claude-error`
+- 扩展 `src/server.ts` 添加 `/api/claude/ws?sessionId=xxx` WebSocket 端点
+- 在 `src/types/index.ts` 中添加 `ClaudeWsMessage` 类型
+- Files changed: `src/lib/claude-session-manager.ts` (modified), `src/server.ts` (modified), `src/types/index.ts` (modified)
+- **Learnings for future iterations:**
+  - 每个 WebSocket 功能使用独立的 `WebSocketServer({ noServer: true })`，在 `server.on("upgrade")` 中按 pathname 路由
+  - WS 缓冲区需要限制大小（MAX_WS_BUFFER），避免内存泄漏
+  - linter hook 会将 `ClaudeWsMessage` 类型从局部定义移到 `@/types` 统一管理
+  - 单例模式使用 `globalThis` 确保热重载时共享同一实例
 ---

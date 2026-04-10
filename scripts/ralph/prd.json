@@ -78,7 +78,7 @@
         "Typecheck passes"
       ],
       "priority": 4,
-      "passes": false,
+      "passes": true,
       "notes": "复用 process-manager.ts 中 subscribe/unsubscribe/broadcast 的模式。stream-json 输出格式每行是一个 JSON 对象，需要解析 type 字段（如 assistant/result/content_block_delta）提取文本内容。"
     },
     {
