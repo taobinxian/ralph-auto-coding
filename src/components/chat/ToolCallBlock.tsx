@@ -37,32 +37,63 @@ function getToolIcon(toolName: string): string {
 }
 
 function getSummary(toolName: string, input: string, isComplete: boolean): string {
-  if (!isComplete || !input) {
-    return `${toolName}...`;
-  }
+  if (!input) return `${toolName}...`;
 
+  // Try full JSON parse first
   try {
     const parsed = JSON.parse(input);
-
-    switch (toolName) {
-      case "Bash":
-        return truncate(parsed.command ?? "", 80);
-      case "Read":
-        return parsed.file_path ?? "";
-      case "Edit":
-        return parsed.file_path ? `${parsed.file_path} 修改` : "";
-      case "Write":
-        return parsed.file_path ? `${parsed.file_path} 创建` : "";
-      case "Grep":
-        return parsed.pattern ?? "";
-      case "Glob":
-        return parsed.pattern ?? "";
-      default:
-        return "";
-    }
+    return extractSummary(toolName, parsed);
   } catch {
-    return `${toolName}...`;
+    // Streaming: input is partial JSON, try regex extraction
+    return extractFromPartial(toolName, input);
   }
+}
+
+function extractSummary(toolName: string, parsed: Record<string, unknown>): string {
+  switch (toolName) {
+    case "Bash":
+      return truncate(String(parsed.command ?? parsed.description ?? ""), 80);
+    case "Read":
+      return String(parsed.file_path ?? "");
+    case "Edit":
+      return parsed.file_path ? `${parsed.file_path}` : "";
+    case "Write":
+      return parsed.file_path ? `${parsed.file_path}` : "";
+    case "Grep":
+      return truncate(String(parsed.pattern ?? ""), 60);
+    case "Glob":
+      return truncate(String(parsed.pattern ?? ""), 60);
+    case "TodoWrite":
+      return "更新任务列表";
+    case "Agent":
+      return truncate(String(parsed.description ?? ""), 60);
+    case "Skill":
+      return truncate(String(parsed.skill ?? ""), 40);
+    default:
+      return "";
+  }
+}
+
+function extractFromPartial(toolName: string, input: string): string {
+  // Extract known field values from partial JSON using regex
+  const fieldMap: Record<string, string[]> = {
+    Bash: ["command"],
+    Read: ["file_path"],
+    Edit: ["file_path"],
+    Write: ["file_path"],
+    Grep: ["pattern"],
+    Glob: ["pattern"],
+    Agent: ["description"],
+    Skill: ["skill"],
+  };
+  const fields = fieldMap[toolName] ?? [];
+  for (const field of fields) {
+    const match = input.match(new RegExp(`"${field}"\\s*:\\s*"([^"]*)`));
+    if (match?.[1]) {
+      return truncate(match[1], 80);
+    }
+  }
+  return `${toolName}...`;
 }
 
 function truncate(str: string, maxLen: number): string {

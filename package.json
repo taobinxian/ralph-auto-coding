@@ -6,6 +6,7 @@
     "dev": "tsx src/server.ts",
     "build": "next build",
     "start": "NODE_ENV=production tsx src/server.ts",
+    "serve": "bash scripts/start-dashboard.sh",
     "lint": "next lint",
     "test:e2e": "playwright test"
   },

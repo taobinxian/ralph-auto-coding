@@ -84,7 +84,9 @@ export async function GET(): Promise<NextResponse<InstancesResponse>> {
     const lines = psOutput.split("\n");
 
     for (const line of lines) {
-      if (!line.includes("ralph.sh")) continue;
+      // Match both ralph.sh (legacy) and RalphRunner's claude processes (contain CLAUDE.md in args)
+      const isRalphProcess = line.includes("ralph.sh") || line.includes("scripts/ralph/CLAUDE.md");
+      if (!isRalphProcess) continue;
       if (line.includes("grep")) continue;
 
       const trimmed = line.trim();
