@@ -6,6 +6,7 @@
 - `npm run dev` 绑定 `0.0.0.0` 以支持局域网访问
 - API 路由放在 `app/api/<name>/route.ts`，使用 Next.js Route Handlers
 - ProcessManager 单例在 `lib/process-manager.ts`，使用 `detached: true` + `process.kill(-pid)` 管理进程组
+- 组件拆分模式：独立 UI 区块放 `app/components/` 目录，如 ProgressPanel.tsx
 - Ralph API 路由统一在 `app/api/ralph/` 目录下（start/stop/status）
 - 路径校验使用 `node:fs/promises` 的 `stat`，CLI 检测使用 `child_process.execFile` + `which`
 - `app/page.tsx` 是 "use client" 组件，包含所有主页状态管理
@@ -81,4 +82,19 @@
   - page.tsx 的状态越来越多（validation + task control），后续 story 可能需要考虑拆分组件
   - TaskInfo 接口在 page.tsx 中定义，需与 lib/process-manager.ts 的 TaskInfo 保持同步
   - 轮询逻辑使用 useEffect + setInterval，依赖 runningTask.status 控制启停
+---
+
+## 2026-04-10 - US-006
+- 创建 GET /api/ralph/progress 路由：读取项目 prd.json，返回结构化进度数据
+- 创建 app/components/ProgressPanel.tsx 组件：固定宽度 320px 的进度面板
+- 显示项目名称、描述、总体进度条（百分比）、完成比例文字
+- 每个用户故事渲染为卡片，包含 ID、标题、状态徽章（绿色"完成" / 灰色"待处理"）
+- 每 5 秒轮询 progress API 更新状态
+- 更新 page.tsx 布局：路径校验通过后在下方显示进度面板
+- Typecheck 和 build 均通过
+- Files changed: app/api/ralph/progress/route.ts, app/components/ProgressPanel.tsx, app/page.tsx
+- **Learnings for future iterations:**
+  - 进度面板作为独立组件 ProgressPanel，接收 projectPath prop，内部自行管理轮询
+  - progress API 通过 query param path 指定项目路径，与 validate-path 的 body param 不同
+  - 组件拆分后 page.tsx 更清晰，后续 terminal 输出组件也应独立
 ---
