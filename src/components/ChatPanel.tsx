@@ -9,9 +9,11 @@ import type { ChatMessage, ClaudeWsMessage } from "@/types";
 
 interface ChatPanelProps {
   sessionId: string | null;
+  pendingMessage?: string | null;
+  onPendingMessageConsumed?: () => void;
 }
 
-export default function ChatPanel({ sessionId }: ChatPanelProps) {
+export default function ChatPanel({ sessionId, pendingMessage, onPendingMessageConsumed }: ChatPanelProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
@@ -134,6 +136,32 @@ export default function ChatPanel({ sessionId }: ChatPanelProps) {
       wsRef.current = null;
     };
   }, [sessionId]);
+
+  // Handle pending message from parent (e.g., PRD generation)
+  const pendingConsumedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!pendingMessage || !sessionId || sending || pendingConsumedRef.current === pendingMessage) return;
+    pendingConsumedRef.current = pendingMessage;
+
+    const userMsg: ChatMessage = {
+      role: "user",
+      content: pendingMessage,
+      timestamp: Date.now(),
+      status: "done",
+    };
+    setMessages((prev) => [...prev, userMsg]);
+    setSending(true);
+
+    fetch("/api/claude/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId, message: pendingMessage }),
+    }).catch(() => {
+      setSending(false);
+    });
+
+    onPendingMessageConsumed?.();
+  }, [pendingMessage, sessionId, sending, onPendingMessageConsumed]);
 
   const handleSend = async () => {
     const trimmed = input.trim();

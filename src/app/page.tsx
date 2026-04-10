@@ -5,6 +5,7 @@ import ProgressPanel from "@/components/ProgressPanel";
 import TerminalOutput from "@/components/TerminalOutput";
 import ChatPanel from "@/components/ChatPanel";
 import FolderPicker from "@/components/FolderPicker";
+import PrdForm from "@/components/PrdForm";
 import type { ValidationResponse, TaskInfo } from "@/types";
 
 export default function Home() {
@@ -14,6 +15,7 @@ export default function Home() {
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [folderPickerOpen, setFolderPickerOpen] = useState(false);
+  const [prdFormOpen, setPrdFormOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<"terminal" | "chat">("terminal");
   const [claudeSessionId, setClaudeSessionId] = useState<string | null>(null);
   const claudeSessionCreatedForPath = useRef<string | null>(null);
@@ -172,6 +174,15 @@ export default function Home() {
     }
   };
 
+  const [pendingChatMessage, setPendingChatMessage] = useState<string | null>(null);
+
+  const handlePrdGenerate = (projectName: string, description: string) => {
+    setPrdFormOpen(false);
+    setActiveTab("chat");
+    const prompt = `请为以下功能生成 Ralph 格式的 prd.json：\n\n项目名称：${projectName}\n功能描述：${description}\n\n要求：输出完整的 prd.json JSON 代码块，遵循 Ralph PRD 格式（包含 project、branchName、description、userStories 数组），每个 story 足够小可在一次 Ralph 迭代内完成，验收标准具体可验证，最后一条必须是 Typecheck passes。`;
+    setPendingChatMessage(prompt);
+  };
+
   const isRunning = runningTask?.status === "running";
 
   const allPathChecksPassed = result !== null && !result.error && result.checks.exists &&
@@ -312,6 +323,14 @@ export default function Home() {
                 </button>
               )}
 
+              <button
+                onClick={() => setPrdFormOpen(true)}
+                disabled={!claudeSessionId}
+                className="rounded-lg bg-purple-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-purple-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                生成 PRD
+              </button>
+
               {isRunning && (
                 <span className="inline-flex items-center gap-2 text-sm text-blue-600">
                   <span className="relative flex h-2.5 w-2.5">
@@ -382,7 +401,11 @@ export default function Home() {
             {activeTab === "terminal" ? (
               <TerminalOutput taskId={runningTask?.taskId ?? null} />
             ) : (
-              <ChatPanel sessionId={claudeSessionId} />
+              <ChatPanel
+                sessionId={claudeSessionId}
+                pendingMessage={pendingChatMessage}
+                onPendingMessageConsumed={() => setPendingChatMessage(null)}
+              />
             )}
           </div>
         </div>
@@ -395,6 +418,12 @@ export default function Home() {
           validate(selectedPath);
         }}
         initialPath={path || "/Users"}
+      />
+      <PrdForm
+        open={prdFormOpen}
+        onClose={() => setPrdFormOpen(false)}
+        onGenerate={handlePrdGenerate}
+        defaultProjectName={path ? path.split("/").filter(Boolean).pop() || "" : ""}
       />
     </main>
   );
