@@ -97,3 +97,12 @@ Started: 2026年 4月10日 星期五 20时13分54秒 CST
   - 区分 block vs inline code：block 代码有 className='language-xxx'，inline 没有
   - 复制功能使用 navigator.clipboard.writeText，2 秒后恢复按钮文字
 ---
+
+## 2026-04-10 - US-009
+- What was implemented: 创建 DiffView.tsx 组件用于 unified diff 展示，修改 ToolCallBlock.tsx 在 Edit 工具完成时渲染 DiffView 替代默认 JSON 参数展示
+- Files changed: src/components/chat/DiffView.tsx (新建), src/components/chat/ToolCallBlock.tsx (集成 DiffView)
+- **Learnings for future iterations:**
+  - DiffView 不引入 diff 库，直接将 old_string 行标红（bg-red-900/30）、new_string 行标绿（bg-green-900/30）上下展示
+  - ToolCallBlock 的 renderExpandedContent 函数在 toolName==='Edit' && isComplete 时解析 input JSON 的 old_string/new_string/file_path，解析失败降级为普通 JSON 展示
+  - DiffView 使用 table 布局确保行号对齐，overflow-x-auto 支持长行水平滚动
+---

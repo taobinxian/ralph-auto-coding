@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import DiffView from "./DiffView";
 
 interface ToolCallBlockProps {
   toolName: string;
@@ -93,12 +94,36 @@ export default function ToolCallBlock({ toolName, toolId, input, isComplete }: T
       </button>
       {expanded && input && (
         <div className="px-3 pb-2 border-t border-gray-700/50">
-          <pre className="text-xs text-gray-300 whitespace-pre-wrap break-all mt-1.5 overflow-x-auto">
-            {formatInput(input)}
-          </pre>
+          {renderExpandedContent(toolName, input, isComplete)}
         </div>
       )}
     </div>
+  );
+}
+
+function renderExpandedContent(toolName: string, input: string, isComplete: boolean): React.ReactNode {
+  if (toolName === "Edit" && isComplete) {
+    try {
+      const parsed = JSON.parse(input);
+      if (parsed.old_string != null && parsed.new_string != null && parsed.file_path) {
+        return (
+          <div className="mt-1.5">
+            <DiffView
+              filePath={parsed.file_path}
+              oldString={parsed.old_string}
+              newString={parsed.new_string}
+            />
+          </div>
+        );
+      }
+    } catch {
+      // fall through to default
+    }
+  }
+  return (
+    <pre className="text-xs text-gray-300 whitespace-pre-wrap break-all mt-1.5 overflow-x-auto">
+      {formatInput(input)}
+    </pre>
   );
 }
 

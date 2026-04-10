@@ -180,7 +180,7 @@
         "E2E 验证：在 Claude 对话中发送 'edit src/app/page.tsx, add a comment at the top of the file'，确认 Edit 工具调用渲染为 DiffView（红色删除行 + 绿色新增行），而非普通 JSON 参数展示"
       ],
       "priority": 9,
-      "passes": false,
+      "passes": true,
       "notes": "不引入 diff 库，直接用 old_string/new_string 上下对比着色。old_string 行标记为删除（-），new_string 行标记为新增（+）。filePath 从 ToolUseBlock.input 的 file_path 字段提取。"
     },
     {
