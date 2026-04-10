@@ -63,3 +63,21 @@ export interface DirectoryListResponse {
   items: DirectoryItem[];
   error?: string;
 }
+
+export interface RalphInstance {
+  instanceId: string;
+  pid: number | undefined;
+  projectPath: string;
+  status: "running" | "completed" | "stopped";
+  startTime: number;
+  source: "dashboard" | "external";
+  progress: {
+    projectName: string;
+    totalStories: number;
+    completedStories: number;
+  } | null;
+}
+
+export interface InstancesResponse {
+  instances: RalphInstance[];
+}
