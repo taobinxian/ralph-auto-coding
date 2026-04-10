@@ -29,11 +29,22 @@ export interface WsMessage {
   lines?: string[];
 }
 
+export interface ChatMessageStats {
+  durationMs: number;
+  totalCostUsd: number;
+  inputTokens: number;
+  outputTokens: number;
+  toolCallCount: number;
+}
+
 export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   timestamp: number;
   status: "pending" | "streaming" | "done";
+  thinkingContent?: string;
+  stats?: ChatMessageStats;
+  blocks?: import("@/lib/stream-parser").ChatBlock[];
 }
 
 export interface SessionInfo {
@@ -45,9 +56,11 @@ export interface SessionInfo {
 }
 
 export interface ClaudeWsMessage {
-  type: "claude-stdout" | "claude-done" | "claude-error";
+  type: "claude-stdout" | "claude-done" | "claude-error" | "stream-event" | "tool-result";
   data?: string;
   timestamp: number;
+  event?: Record<string, unknown>;
+  stats?: ChatMessageStats;
 }
 
 export interface DirectoryItem {

@@ -7,6 +7,14 @@ import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import { oneDark } from "react-syntax-highlighter/dist/esm/styles/prism";
 import type { ChatMessage, ClaudeWsMessage } from "@/types";
 import { formatRelativeTime } from "@/lib/format-utils";
+import {
+  parseStreamEvent,
+  parseToolResult,
+  type ChatBlock,
+} from "@/lib/stream-parser";
+import ThinkingBlock from "@/components/chat/ThinkingBlock";
+import ToolCallBlock from "@/components/chat/ToolCallBlock";
+import ToolResultBlock from "@/components/chat/ToolResultBlock";
 
 interface PrdData {
   project: string;
@@ -73,6 +81,103 @@ function extractPrd(content: string): PrdData | null {
   return null;
 }
 
+/** Find the toolName for a ToolResultBlock by matching toolId against ToolUseBlocks */
+function findToolNameByToolId(blocks: ChatBlock[], toolId: string): string | undefined {
+  for (const block of blocks) {
+    if (block.type === "tool_use" && block.toolId === toolId) {
+      return block.toolName;
+    }
+  }
+  return undefined;
+}
+
+/** Render a ChatBlock array as rich UI */
+function AssistantBlocks({
+  blocks,
+  isStreaming,
+}: {
+  blocks: ChatBlock[];
+  isStreaming: boolean;
+}) {
+  return (
+    <>
+      {blocks.map((block, idx) => {
+        const isLast = idx === blocks.length - 1;
+        const showPulse =
+          isStreaming &&
+          isLast &&
+          block.type !== "tool_result" &&
+          !block.isComplete;
+
+        return (
+          <div
+            key={idx}
+            className={
+              showPulse
+                ? "border-l-2 border-blue-400 animate-pulse pl-1"
+                : ""
+            }
+          >
+            {block.type === "thinking" && (
+              <ThinkingBlock
+                content={block.content}
+                isComplete={block.isComplete}
+              />
+            )}
+            {block.type === "text" && (
+              <div className="prose prose-invert prose-sm max-w-none [&_pre]:my-2 [&_pre]:p-0 [&_pre]:bg-transparent">
+                <ReactMarkdown
+                  remarkPlugins={[remarkGfm]}
+                  components={{
+                    code({ className, children, ...props }) {
+                      const match = /language-(\w+)/.exec(className || "");
+                      const codeString = String(children).replace(/\n$/, "");
+                      if (match) {
+                        return (
+                          <SyntaxHighlighter
+                            style={oneDark}
+                            language={match[1]}
+                            PreTag="div"
+                          >
+                            {codeString}
+                          </SyntaxHighlighter>
+                        );
+                      }
+                      return (
+                        <code className={className} {...props}>
+                          {children}
+                        </code>
+                      );
+                    },
+                  }}
+                >
+                  {block.content}
+                </ReactMarkdown>
+              </div>
+            )}
+            {block.type === "tool_use" && (
+              <ToolCallBlock
+                toolName={block.toolName}
+                toolId={block.toolId}
+                input={block.input}
+                isComplete={block.isComplete}
+              />
+            )}
+            {block.type === "tool_result" && (
+              <ToolResultBlock
+                toolId={block.toolId}
+                content={block.content}
+                isError={block.isError}
+                toolName={findToolNameByToolId(blocks, block.toolId)}
+              />
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
 export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPendingMessageConsumed, onPrdSaved }: ChatPanelProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -81,6 +186,10 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Stream parsing state for current assistant message
+  const chatBlocksRef = useRef<ChatBlock[]>([]);
+  const [chatBlocks, setChatBlocks] = useState<ChatBlock[]>([]);
 
   // PRD preview/save state per message index
   const [previewOpen, setPreviewOpen] = useState<Record<number, boolean>>({});
@@ -95,7 +204,7 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
 
   useEffect(() => {
     scrollToBottom();
-  }, [messages, scrollToBottom]);
+  }, [messages, chatBlocks, scrollToBottom]);
 
   // Load message history when sessionId changes
   useEffect(() => {
@@ -136,7 +245,39 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
       try {
         const msg: ClaudeWsMessage = JSON.parse(event.data);
 
-        if (msg.type === "claude-stdout" && msg.data) {
+        if (msg.type === "stream-event" && msg.event) {
+          setStreaming(true);
+
+          // Ensure there's a streaming assistant message
+          setMessages((prev) => {
+            const last = prev[prev.length - 1];
+            if (last && last.role === "assistant" && last.status === "streaming") {
+              return prev;
+            }
+            return [
+              ...prev,
+              {
+                role: "assistant",
+                content: "",
+                timestamp: msg.timestamp,
+                status: "streaming",
+              },
+            ];
+          });
+
+          // Update blocks via ref for performance, then batch setState
+          chatBlocksRef.current = parseStreamEvent(chatBlocksRef.current, msg.event);
+          setChatBlocks([...chatBlocksRef.current]);
+        } else if (msg.type === "tool-result" && msg.data) {
+          try {
+            const data = JSON.parse(msg.data);
+            chatBlocksRef.current = parseToolResult(chatBlocksRef.current, data);
+            setChatBlocks([...chatBlocksRef.current]);
+          } catch {
+            // ignore parse errors
+          }
+        } else if (msg.type === "claude-stdout" && msg.data) {
+          // Legacy fallback: plain text streaming (no stream-event)
           setStreaming(true);
           setMessages((prev) => {
             const last = prev[prev.length - 1];
@@ -159,16 +300,37 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
         } else if (msg.type === "claude-done") {
           setStreaming(false);
           setSending(false);
+
+          // Snapshot blocks into the message
+          const finalBlocks = [...chatBlocksRef.current];
+
           setMessages((prev) => {
             const last = prev[prev.length - 1];
             if (last && last.role === "assistant" && last.status === "streaming") {
-              return [...prev.slice(0, -1), { ...last, status: "done" }];
+              return [
+                ...prev.slice(0, -1),
+                {
+                  ...last,
+                  status: "done" as const,
+                  blocks: finalBlocks.length > 0 ? finalBlocks : undefined,
+                  stats: msg.stats ?? last.stats,
+                },
+              ];
             }
             return prev;
           });
+
+          // Reset blocks for next message
+          chatBlocksRef.current = [];
+          setChatBlocks([]);
         } else if (msg.type === "claude-error") {
           setStreaming(false);
           setSending(false);
+
+          // Reset blocks
+          chatBlocksRef.current = [];
+          setChatBlocks([]);
+
           setMessages((prev) => {
             const last = prev[prev.length - 1];
             if (last && last.role === "assistant" && last.status === "streaming") {
@@ -177,7 +339,7 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
                 {
                   ...last,
                   content: last.content + `\n\n**Error:** ${msg.data ?? "Unknown error"}`,
-                  status: "done",
+                  status: "done" as const,
                 },
               ];
             }
@@ -302,10 +464,20 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
         )}
 
         {messages.map((msg, i) => {
+          const isLastAssistant =
+            msg.role === "assistant" &&
+            msg.status === "streaming" &&
+            i === messages.length - 1;
           const prd = msg.role === "assistant" && msg.status === "done" ? extractPrd(msg.content) : null;
           const isPreviewOpen = previewOpen[i] ?? false;
           const isSaved = savedMessages.has(i);
           const isSaving = savingIndex === i;
+
+          // Determine whether to render blocks or fallback to markdown
+          const blocksToRender = isLastAssistant
+            ? chatBlocks
+            : msg.blocks;
+          const hasBlocks = blocksToRender && blocksToRender.length > 0;
 
           return (
             <div key={i} className="border-b border-gray-700/50">
@@ -324,38 +496,47 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
                     </div>
                   </div>
                 ) : (
-                  /* Assistant message: Claude label + prose Markdown */
+                  /* Assistant message */
                   <div>
                     <span className="text-blue-400 font-bold text-xs mb-1 inline-block">Claude</span>
-                    <div className="prose prose-invert prose-sm max-w-none [&_pre]:my-2 [&_pre]:p-0 [&_pre]:bg-transparent pr-16">
-                      <ReactMarkdown
-                        remarkPlugins={[remarkGfm]}
-                        components={{
-                          code({ className, children, ...props }) {
-                            const match = /language-(\w+)/.exec(className || "");
-                            const codeString = String(children).replace(/\n$/, "");
-                            if (match) {
+                    {hasBlocks ? (
+                      /* Rich block rendering */
+                      <AssistantBlocks
+                        blocks={blocksToRender!}
+                        isStreaming={isLastAssistant}
+                      />
+                    ) : (
+                      /* Fallback: plain Markdown rendering */
+                      <div className="prose prose-invert prose-sm max-w-none [&_pre]:my-2 [&_pre]:p-0 [&_pre]:bg-transparent pr-16">
+                        <ReactMarkdown
+                          remarkPlugins={[remarkGfm]}
+                          components={{
+                            code({ className, children, ...props }) {
+                              const match = /language-(\w+)/.exec(className || "");
+                              const codeString = String(children).replace(/\n$/, "");
+                              if (match) {
+                                return (
+                                  <SyntaxHighlighter
+                                    style={oneDark}
+                                    language={match[1]}
+                                    PreTag="div"
+                                  >
+                                    {codeString}
+                                  </SyntaxHighlighter>
+                                );
+                              }
                               return (
-                                <SyntaxHighlighter
-                                  style={oneDark}
-                                  language={match[1]}
-                                  PreTag="div"
-                                >
-                                  {codeString}
-                                </SyntaxHighlighter>
+                                <code className={className} {...props}>
+                                  {children}
+                                </code>
                               );
-                            }
-                            return (
-                              <code className={className} {...props}>
-                                {children}
-                              </code>
-                            );
-                          },
-                        }}
-                      >
-                        {msg.content}
-                      </ReactMarkdown>
-                    </div>
+                            },
+                          }}
+                        >
+                          {msg.content}
+                        </ReactMarkdown>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -446,7 +627,7 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
           );
         })}
 
-        {/* Thinking indicator */}
+        {/* Thinking indicator (only when no stream events yet) */}
         {sending && !streaming && (
           <div className="border-b border-gray-700/50 px-4 py-3">
             <span className="text-blue-400 font-bold text-xs mb-1 inline-block">Claude</span>
