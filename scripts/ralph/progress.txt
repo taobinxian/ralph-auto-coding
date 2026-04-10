@@ -136,3 +136,15 @@
   - WebSocket 连接在 taskId 变化时自动重连，使用 useEffect cleanup 关闭旧连接
   - dangerouslySetInnerHTML 用于渲染 ansi-to-html 的 HTML 输出，注意数据来源为服务端进程输出
 ---
+
+## 2026-04-10 - US-009
+- 实现页面刷新后的状态恢复：自动从 status API 获取任务，回填 path 并触发校验
+- ProcessManager 新增 exitCode 字段，subscribe 时对已完成任务发送 exit 状态
+- 新任务启动时清理旧的非运行状态任务缓冲区
+- 页面刷新后：1)获取运行中/最近完成的任务 2)自动回填路径并校验 3)WebSocket 连接获取历史回放 4)恢复 UI 状态
+- Files changed: lib/process-manager.ts, app/page.tsx
+- **Learnings for future iterations:**
+  - 页面刷新恢复的关键是从 status API 获取 projectPath 并回填到 path state，否则 isFullyValid 为 false 导致 UI 不渲染
+  - 已完成任务的 WebSocket 连接需要额外发送 exit 消息，因为 close 事件只广播给当时连接的订阅者
+  - 清理旧任务缓冲区应在 start() 中进行，确保内存不会无限增长
+---

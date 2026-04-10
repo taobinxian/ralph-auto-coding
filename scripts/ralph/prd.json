@@ -170,7 +170,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 9,
-      "passes": false,
+      "passes": true,
       "notes": "缓冲区仅在内存中，服务重启后丢失，这是 MVP 可接受的限制。"
     }
   ]
