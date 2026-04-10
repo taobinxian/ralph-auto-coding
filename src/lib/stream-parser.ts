@@ -1,0 +1,239 @@
+// ============================================================
+// stream-parser.ts — 流式事件解析引擎
+// 将 Claude CLI 的 stream-json 原始事件转换为可渲染的 ChatBlock 数组
+// ============================================================
+
+// --------------- Types ---------------
+
+export interface ThinkingBlock {
+  type: "thinking";
+  content: string;
+  isComplete: boolean;
+}
+
+export interface TextBlock {
+  type: "text";
+  content: string;
+  isComplete: boolean;
+}
+
+export interface ToolUseBlock {
+  type: "tool_use";
+  toolName: string;
+  toolId: string;
+  input: string;
+  isComplete: boolean;
+}
+
+export interface ToolResultBlock {
+  type: "tool_result";
+  toolId: string;
+  content: string;
+  isError: boolean;
+}
+
+export type ChatBlock = ThinkingBlock | TextBlock | ToolUseBlock | ToolResultBlock;
+
+export interface SessionStats {
+  durationMs: number;
+  totalCostUsd: number;
+  inputTokens: number;
+  outputTokens: number;
+  toolCallCount: number;
+  filesChanged: Map<string, "created" | "modified" | "read">;
+}
+
+// --------------- Parsers ---------------
+
+/**
+ * parseStreamEvent — 处理 content_block_start / content_block_delta / content_block_stop 事件
+ *
+ * 纯函数：接收当前 blocks 和一个 stream event，返回新的 blocks 数组。
+ * event 结构来自 Claude CLI --include-partial-messages 输出的 stream_event.event 字段。
+ */
+export function parseStreamEvent(blocks: ChatBlock[], event: Record<string, unknown>): ChatBlock[] {
+  const eventType = event.type as string | undefined;
+  if (!eventType) return blocks;
+
+  const next = [...blocks];
+
+  if (eventType === "content_block_start") {
+    const contentBlock = event.content_block as Record<string, unknown> | undefined;
+    if (!contentBlock) return next;
+
+    const blockType = contentBlock.type as string;
+
+    if (blockType === "thinking") {
+      next.push({
+        type: "thinking",
+        content: (contentBlock.thinking as string) ?? "",
+        isComplete: false,
+      });
+    } else if (blockType === "text") {
+      next.push({
+        type: "text",
+        content: (contentBlock.text as string) ?? "",
+        isComplete: false,
+      });
+    } else if (blockType === "tool_use") {
+      next.push({
+        type: "tool_use",
+        toolName: (contentBlock.name as string) ?? "",
+        toolId: (contentBlock.id as string) ?? "",
+        input: "",
+        isComplete: false,
+      });
+    }
+    return next;
+  }
+
+  if (eventType === "content_block_delta") {
+    const index = event.index as number | undefined;
+    const delta = event.delta as Record<string, unknown> | undefined;
+    if (index == null || !delta) return next;
+
+    // Find the block at this index (only non-tool_result blocks from stream events)
+    let streamIndex = 0;
+    for (let i = 0; i < next.length; i++) {
+      if (next[i].type === "tool_result") continue;
+      if (streamIndex === index) {
+        const block = { ...next[i] };
+        const deltaType = delta.type as string;
+
+        if (deltaType === "thinking_delta" && block.type === "thinking") {
+          block.content += (delta.thinking as string) ?? "";
+        } else if (deltaType === "text_delta" && block.type === "text") {
+          block.content += (delta.text as string) ?? "";
+        } else if (deltaType === "input_json_delta" && block.type === "tool_use") {
+          block.input += (delta.partial_json as string) ?? "";
+        }
+
+        next[i] = block;
+        break;
+      }
+      streamIndex++;
+    }
+    return next;
+  }
+
+  if (eventType === "content_block_stop") {
+    const index = event.index as number | undefined;
+    if (index == null) return next;
+
+    let streamIndex = 0;
+    for (let i = 0; i < next.length; i++) {
+      if (next[i].type === "tool_result") continue;
+      if (streamIndex === index) {
+        next[i] = { ...next[i], isComplete: true } as ChatBlock;
+        break;
+      }
+      streamIndex++;
+    }
+    return next;
+  }
+
+  return next;
+}
+
+/**
+ * parseToolResult — 处理 tool_result 事件
+ *
+ * 从 type='user' 消息中提取的 tool_result content block。
+ */
+export function parseToolResult(blocks: ChatBlock[], data: Record<string, unknown>): ChatBlock[] {
+  const next = [...blocks];
+
+  const toolUseId = data.tool_use_id as string | undefined;
+  const isError = (data.is_error as boolean) ?? false;
+
+  let content = "";
+  const rawContent = data.content;
+  if (typeof rawContent === "string") {
+    content = rawContent;
+  } else if (Array.isArray(rawContent)) {
+    content = rawContent
+      .map((block: Record<string, unknown>) => {
+        if (block.type === "text") return block.text as string;
+        return JSON.stringify(block);
+      })
+      .join("\n");
+  }
+
+  next.push({
+    type: "tool_result",
+    toolId: toolUseId ?? "",
+    content,
+    isError,
+  });
+
+  return next;
+}
+
+// --------------- Stats ---------------
+
+const FILE_TOOL_MAP: Record<string, "read" | "modified" | "created"> = {
+  Read: "read",
+  Edit: "modified",
+  Write: "created",
+};
+
+function extractFilePath(input: string): string | null {
+  try {
+    const parsed = JSON.parse(input);
+    return (parsed.file_path as string) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * updateStats — 从 ChatBlock[] 中统计工具调用次数和文件变更
+ */
+export function updateStats(stats: SessionStats, blocks: ChatBlock[]): SessionStats {
+  const updated: SessionStats = {
+    ...stats,
+    filesChanged: new Map(stats.filesChanged),
+  };
+
+  let toolCallCount = 0;
+
+  for (const block of blocks) {
+    if (block.type === "tool_use") {
+      toolCallCount++;
+
+      const action = FILE_TOOL_MAP[block.toolName];
+      if (action) {
+        const filePath = extractFilePath(block.input);
+        if (filePath) {
+          // Don't downgrade: created/modified takes precedence over read
+          const existing = updated.filesChanged.get(filePath);
+          if (!existing || (existing === "read" && action !== "read")) {
+            updated.filesChanged.set(filePath, action);
+          }
+        }
+      }
+    }
+  }
+
+  updated.toolCallCount = toolCallCount;
+  return updated;
+}
+
+// ============================================================
+// Usage examples (for developer reference):
+//
+// 1. content_block_start (thinking):
+//    Input event:  { type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "" } }
+//    Input blocks:  []
+//    Output blocks: [{ type: "thinking", content: "", isComplete: false }]
+//
+// 2. content_block_delta (text_delta):
+//    Input event:  { type: "content_block_delta", index: 1, delta: { type: "text_delta", text: "Hello" } }
+//    Input blocks:  [{ type: "thinking", content: "...", isComplete: true }, { type: "text", content: "", isComplete: false }]
+//    Output blocks: [{ type: "thinking", content: "...", isComplete: true }, { type: "text", content: "Hello", isComplete: false }]
+//
+// 3. content_block_stop:
+//    Input event:  { type: "content_block_stop", index: 0 }
+//    Input blocks:  [{ type: "thinking", content: "Let me think...", isComplete: false }]
+//    Output blocks: [{ type: "thinking", content: "Let me think...", isComplete: true }]
+// ============================================================

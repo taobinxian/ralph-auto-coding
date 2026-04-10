@@ -41,7 +41,7 @@
         "单元验证：在文件末尾添加注释示例，说明 parseStreamEvent 对 content_block_start(thinking)、content_block_delta(text_delta)、content_block_stop 三种事件的输入输出，确保开发者可以通过示例理解用法"
       ],
       "priority": 2,
-      "passes": false,
+      "passes": true,
       "notes": "纯逻辑模块，无 UI 依赖。ChatBlock 数组按 content_block 的 index 对应。input_json_delta 是增量 JSON 字符串片段，直接拼接到 input 字段。文件路径提取规则：Read→file_path, Edit→file_path, Write→file_path, Bash→不提取。此模块同时被 ChatPanel（Claude 对话）和 TerminalOutput（Ralph 终端）复用。"
     },
     {

@@ -18,3 +18,14 @@ Started: 2026年 4月10日 星期五 20时13分54秒 CST
   - ChatMessage 类型已有 thinkingContent 和 stats 字段
   - --verbose 参数必须保留，否则 stream-json 报错
 ---
+
+## 2026-04-10 - US-002
+- What was implemented: 创建 src/lib/stream-parser.ts 流式事件解析引擎
+- Files changed: src/lib/stream-parser.ts (新建)
+- **Learnings for future iterations:**
+  - ChatBlock 联合类型: ThinkingBlock | TextBlock | ToolUseBlock | ToolResultBlock
+  - parseStreamEvent 通过 stream index 跳过 tool_result blocks 来正确映射 content_block index
+  - input_json_delta 的 partial_json 字段直接拼接到 ToolUseBlock.input
+  - updateStats 从 ToolUseBlock 的 input JSON 中提取 file_path，Read→read, Edit→modified, Write→created
+  - SessionStats.filesChanged 使用 Map<string, "created" | "modified" | "read">，不会降级（created/modified 优先于 read）
+---
