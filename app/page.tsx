@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import ProgressPanel from "./components/ProgressPanel";
+import TerminalOutput from "./components/TerminalOutput";
 
 interface ValidationChecks {
   exists: boolean;
@@ -318,10 +319,11 @@ export default function Home() {
         )}
       </div>
 
-      {/* Main content area with progress panel */}
+      {/* Main content area with progress panel + terminal */}
       {isFullyValid && (
-        <div className="flex gap-6">
+        <div className="flex gap-6" style={{ height: "calc(100vh - 320px)" }}>
           <ProgressPanel projectPath={path} />
+          <TerminalOutput taskId={runningTask?.taskId ?? null} />
         </div>
       )}
     </main>
