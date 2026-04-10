@@ -17,11 +17,25 @@ interface ValidationResponse {
   error?: string;
 }
 
+interface TaskInfo {
+  taskId: string;
+  projectPath: string;
+  pid: number | undefined;
+  startTime: number;
+  status: "running" | "stopped" | "completed";
+}
+
 export default function Home() {
   const [path, setPath] = useState("");
   const [validating, setValidating] = useState(false);
   const [result, setResult] = useState<ValidationResponse | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const [maxIterations, setMaxIterations] = useState(10);
+  const [runningTask, setRunningTask] = useState<TaskInfo | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const validate = useCallback(async (pathValue: string) => {
     if (!pathValue.trim()) {
@@ -72,6 +86,87 @@ export default function Home() {
       }
     };
   }, [path, validate]);
+
+  // Fetch running tasks on mount and start polling
+  const fetchStatus = useCallback(async () => {
+    try {
+      const res = await fetch("/api/ralph/status");
+      const data: { tasks: TaskInfo[] } = await res.json();
+      const running = data.tasks.find((t) => t.status === "running");
+      if (running) {
+        setRunningTask(running);
+      } else if (runningTask && runningTask.status === "running") {
+        // Task just finished
+        const finished = data.tasks.find((t) => t.taskId === runningTask.taskId);
+        setRunningTask(finished ?? null);
+      }
+    } catch {
+      // ignore fetch errors
+    }
+  }, [runningTask]);
+
+  useEffect(() => {
+    fetchStatus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Poll status every 3 seconds when a task is running
+  useEffect(() => {
+    if (runningTask?.status === "running") {
+      pollRef.current = setInterval(fetchStatus, 3000);
+    } else if (pollRef.current) {
+      clearInterval(pollRef.current);
+      pollRef.current = null;
+    }
+    return () => {
+      if (pollRef.current) {
+        clearInterval(pollRef.current);
+        pollRef.current = null;
+      }
+    };
+  }, [runningTask?.status, fetchStatus]);
+
+  const handleStart = async () => {
+    setStarting(true);
+    try {
+      const res = await fetch("/api/ralph/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ projectPath: path, maxIterations }),
+      });
+      const data: { taskId: string } = await res.json();
+      setRunningTask({
+        taskId: data.taskId,
+        projectPath: path,
+        pid: undefined,
+        startTime: Date.now(),
+        status: "running",
+      });
+    } catch {
+      // ignore
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const handleStop = async () => {
+    if (!runningTask) return;
+    setStopping(true);
+    try {
+      await fetch("/api/ralph/stop", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ taskId: runningTask.taskId }),
+      });
+      setRunningTask({ ...runningTask, status: "stopped" });
+    } catch {
+      // ignore
+    } finally {
+      setStopping(false);
+    }
+  };
+
+  const isRunning = runningTask?.status === "running";
 
   const allPathChecksPassed = result !== null && !result.error && result.checks.exists &&
     result.checks.isDirectory && result.checks.isGitRepo &&
@@ -144,19 +239,82 @@ export default function Home() {
           </p>
         )}
 
-        {/* Start Ralph button */}
-        <div className="mt-6">
-          <button
-            disabled={!isFullyValid}
-            className={`rounded-lg px-6 py-2.5 text-sm font-medium text-white ${
-              isFullyValid
-                ? "bg-green-600 hover:bg-green-700 cursor-pointer"
-                : "bg-gray-400 cursor-not-allowed"
-            }`}
-          >
-            启动 Ralph
-          </button>
-        </div>
+        {/* Control Section */}
+        {isFullyValid && (
+          <div className="mt-6 space-y-4">
+            {!isRunning && (
+              <div className="flex items-center gap-3">
+                <label htmlFor="max-iterations" className="text-sm font-medium text-gray-700">
+                  迭代次数
+                </label>
+                <input
+                  id="max-iterations"
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={maxIterations}
+                  onChange={(e) => setMaxIterations(Math.max(1, parseInt(e.target.value) || 1))}
+                  className="w-20 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                />
+              </div>
+            )}
+
+            <div className="flex items-center gap-4">
+              {isRunning ? (
+                <button
+                  onClick={handleStop}
+                  disabled={stopping}
+                  className="rounded-lg bg-red-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                >
+                  {stopping ? "停止中..." : "停止 Ralph"}
+                </button>
+              ) : (
+                <button
+                  onClick={handleStart}
+                  disabled={starting}
+                  className="rounded-lg bg-green-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
+                >
+                  {starting ? "启动中..." : "启动 Ralph"}
+                </button>
+              )}
+
+              {isRunning && (
+                <span className="inline-flex items-center gap-2 text-sm text-blue-600">
+                  <span className="relative flex h-2.5 w-2.5">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-400 opacity-75" />
+                    <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-blue-500" />
+                  </span>
+                  执行中...
+                </span>
+              )}
+            </div>
+
+            {/* Task info */}
+            {runningTask && (
+              <div className="rounded-lg bg-gray-100 px-4 py-3 text-sm text-gray-600">
+                <p>任务 ID: <span className="font-mono text-gray-800">{runningTask.taskId}</span></p>
+                <p>启动时间: {new Date(runningTask.startTime).toLocaleString("zh-CN")}</p>
+                {runningTask.status !== "running" && (
+                  <p>状态: <span className={runningTask.status === "completed" ? "text-green-600" : "text-yellow-600"}>
+                    {runningTask.status === "completed" ? "已完成" : "已停止"}
+                  </span></p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Disabled start button when not validated */}
+        {!isFullyValid && (
+          <div className="mt-6">
+            <button
+              disabled
+              className="rounded-lg bg-gray-400 px-6 py-2.5 text-sm font-medium text-white cursor-not-allowed"
+            >
+              启动 Ralph
+            </button>
+          </div>
+        )}
       </div>
     </main>
   );
