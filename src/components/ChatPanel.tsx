@@ -238,6 +238,7 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
 
   // Stream parsing state for current assistant message
   const chatBlocksRef = useRef<ChatBlock[]>([]);
+  const chatMsgOffsetRef = useRef(0);
   const [chatBlocks, setChatBlocks] = useState<ChatBlock[]>([]);
 
   // Send error state
@@ -380,8 +381,12 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
             ];
           });
 
+          // Track message boundaries for correct block indexing
+          if (msg.event.type === "message_start") {
+            chatMsgOffsetRef.current = chatBlocksRef.current.filter((b) => b.type !== "tool_result").length;
+          }
           // Update blocks via ref for performance, then batch setState
-          chatBlocksRef.current = parseStreamEvent(chatBlocksRef.current, msg.event);
+          chatBlocksRef.current = parseStreamEvent(chatBlocksRef.current, msg.event, chatMsgOffsetRef.current);
           setChatBlocks([...chatBlocksRef.current]);
         } else if (msg.type === "tool-result" && msg.data) {
           try {
@@ -459,6 +464,7 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
 
           // Reset blocks for next message
           chatBlocksRef.current = [];
+          chatMsgOffsetRef.current = 0;
           setChatBlocks([]);
         } else if (msg.type === "claude-error") {
           setStreaming(false);
@@ -566,6 +572,9 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // Skip if IME is composing (e.g. Chinese/Japanese input selecting candidates)
+    if (e.nativeEvent.isComposing || e.key === "Process") return;
+
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSend();

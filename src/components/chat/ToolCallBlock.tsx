@@ -36,13 +36,13 @@ function getToolIcon(toolName: string): string {
   return TOOL_ICONS[toolName] ?? "🔧";
 }
 
-function getSummary(toolName: string, input: string, isComplete: boolean): string {
-  if (!input) return `${toolName}...`;
+function getSummary(toolName: string, input: string, _isComplete: boolean): string {
+  if (!input) return "";
 
   // Try full JSON parse first
   try {
     const parsed = JSON.parse(input);
-    return extractSummary(toolName, parsed);
+    return extractSummary(toolName, parsed) || "";
   } catch {
     // Streaming: input is partial JSON, try regex extraction
     return extractFromPartial(toolName, input);
@@ -127,7 +127,7 @@ export default function ToolCallBlock({ toolName, toolId, input, isComplete }: T
         <span className="text-xs">{expanded ? "▼" : "▶"}</span>
         <span>{icon}</span>
         <span className={`font-bold ${colorClass}`}>{toolName}</span>
-        <span className="text-gray-400 text-xs truncate flex-1">{summary}</span>
+        <span className="text-gray-400 text-xs truncate flex-1">{summary || (isComplete ? "" : "...")}</span>
       </button>
       {expanded && input && (
         <div className="px-3 pb-2 border-t border-gray-700/50">

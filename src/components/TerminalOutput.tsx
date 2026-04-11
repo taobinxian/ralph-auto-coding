@@ -7,11 +7,13 @@ import remarkGfm from "remark-gfm";
 import type { WsMessage } from "@/types";
 import {
   parseStreamEvent,
+  parseToolResult,
   type ChatBlock,
 } from "@/lib/stream-parser";
 import ThinkingBlock from "@/components/chat/ThinkingBlock";
 import ToolCallBlock from "@/components/chat/ToolCallBlock";
 import ToolResultBlock from "@/components/chat/ToolResultBlock";
+import CollapsibleIterationSection from "@/components/chat/CollapsibleIterationSection";
 
 const convert = new Convert({ fg: "#d4d4d4", bg: "#1e1e1e", newline: false });
 
@@ -123,10 +125,13 @@ export default function TerminalOutput({ taskId }: { taskId: string | null }) {
   const [items, setItems] = useState<RenderItem[]>([]);
   // Current iteration's live blocks (streaming)
   const currentBlocksRef = useRef<ChatBlock[]>([]);
+  const messageOffsetRef = useRef(0);
   const [currentBlocks, setCurrentBlocks] = useState<ChatBlock[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
 
   const [exitCode, setExitCode] = useState<number | null>(null);
+  const [expandedIterations, setExpandedIterations] = useState<Set<number>>(new Set());
+  const currentIterationRef = useRef<number | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const autoScrollRef = useRef(true);
   const wsRef = useRef<WebSocket | null>(null);
@@ -149,6 +154,18 @@ export default function TerminalOutput({ taskId }: { taskId: string | null }) {
   // Process a single WsMessage
   const processMessage = useCallback((msg: WsMessage) => {
     if (msg.type === "iteration-start") {
+      const newIteration = msg.iteration ?? 0;
+      // Auto-collapse previous iteration, expand new one
+      setExpandedIterations((prev) => {
+        const next = new Set(prev);
+        if (currentIterationRef.current !== null) {
+          next.delete(currentIterationRef.current);
+        }
+        next.add(newIteration);
+        return next;
+      });
+      currentIterationRef.current = newIteration;
+
       // Snapshot current blocks into completed items, then start fresh
       setCurrentBlocks((prev) => {
         if (prev.length > 0) {
@@ -160,13 +177,14 @@ export default function TerminalOutput({ taskId }: { taskId: string | null }) {
         return [];
       });
       currentBlocksRef.current = [];
+      messageOffsetRef.current = 0;
       setIsStreaming(true);
 
       setItems((prev) => [
         ...prev,
         {
           kind: "iteration-start",
-          iteration: msg.iteration ?? 0,
+          iteration: newIteration,
           storyId: msg.storyId ?? "",
           storyTitle: msg.storyTitle ?? "",
         },
@@ -191,9 +209,29 @@ export default function TerminalOutput({ taskId }: { taskId: string | null }) {
         return next;
       });
     } else if (msg.type === "stream-event" && msg.event) {
-      const updated = parseStreamEvent(currentBlocksRef.current, msg.event);
-      currentBlocksRef.current = updated;
-      setCurrentBlocks(updated);
+      const event = msg.event as Record<string, unknown>;
+      if (event.type === "tool_result_event") {
+        // Tool result from RalphRunner - parse tool_result content
+        const message = event.message as Record<string, unknown> | undefined;
+        const content = message?.content as Array<Record<string, unknown>> | undefined;
+        if (content) {
+          for (const item of content) {
+            if (item.type === "tool_result") {
+              const updated = parseToolResult(currentBlocksRef.current, item);
+              currentBlocksRef.current = updated;
+              setCurrentBlocks(updated);
+            }
+          }
+        }
+      } else if (event.type === "message_start") {
+        // New message in the same turn — update offset so content_block indices are correct
+        const nonResultCount = currentBlocksRef.current.filter((b) => b.type !== "tool_result").length;
+        messageOffsetRef.current = nonResultCount;
+      } else {
+        const updated = parseStreamEvent(currentBlocksRef.current, event, messageOffsetRef.current);
+        currentBlocksRef.current = updated;
+        setCurrentBlocks(updated);
+      }
       setIsStreaming(true);
     } else if (msg.type === "progress-update") {
       // Handled by ProgressPanel, ignore here
@@ -252,6 +290,17 @@ export default function TerminalOutput({ taskId }: { taskId: string | null }) {
       }
 
       setItems(replayItems);
+
+      // Initialize expandedIterations from replay: only expand the last (current/most recent) iteration
+      const replayIterations: number[] = [];
+      for (const ri of replayItems) {
+        if (ri.kind === "iteration-start") replayIterations.push(ri.iteration);
+      }
+      if (replayIterations.length > 0) {
+        const lastIter = replayIterations[replayIterations.length - 1];
+        setExpandedIterations(new Set([lastIter]));
+        currentIterationRef.current = lastIter;
+      }
     } else if (msg.type === "stdout" || msg.type === "stderr") {
       // Legacy text fallback
       if (msg.data) {
@@ -347,53 +396,109 @@ export default function TerminalOutput({ taskId }: { taskId: string | null }) {
           <p className="text-gray-500">等待 Ralph 启动...</p>
         )}
 
-        {/* Completed items */}
-        {items.map((item, i) => {
-          if (item.kind === "iteration-start") {
-            return (
-              <div
-                key={`item-${i}`}
-                className="my-3 bg-blue-900/30 text-blue-300 text-center py-2 font-mono text-sm rounded"
-              >
-                ═══ 迭代 {item.iteration} — {item.storyId}: {item.storyTitle} ═══
-              </div>
-            );
-          }
-          if (item.kind === "iteration-end") {
-            return (
-              <div
-                key={`item-${i}`}
-                className={`my-2 text-center py-1 font-mono text-sm ${
-                  item.success
-                    ? "text-green-400"
-                    : "text-red-400"
-                }`}
-              >
-                {item.success ? "✓" : "✗"} 迭代 {item.iteration} {item.success ? "完成" : "失败"}
-              </div>
-            );
-          }
-          if (item.kind === "blocks") {
-            return (
-              <div key={`item-${i}`} className="my-1">
-                <BlocksRenderer blocks={item.blocks} isStreaming={false} />
-              </div>
-            );
-          }
-          if (item.kind === "text") {
-            return (
-              <div
-                key={`item-${i}`}
-                className="whitespace-pre-wrap break-all font-mono"
-                dangerouslySetInnerHTML={{ __html: item.html }}
-              />
-            );
-          }
-          return null;
-        })}
+        {/* Completed items — grouped by iteration */}
+        {(() => {
+          // Group items into iteration groups and standalone items
+          const groups: Array<{
+            type: "iteration";
+            header: IterationHeader;
+            footer: IterationFooter | null;
+            children: RenderItem[];
+          } | {
+            type: "standalone";
+            item: RenderItem;
+            index: number;
+          }> = [];
 
-        {/* Current streaming blocks */}
-        {currentBlocks.length > 0 && (
+          let curHeader: IterationHeader | null = null;
+          let curChildren: RenderItem[] = [];
+
+          items.forEach((item, i) => {
+            if (item.kind === "iteration-start") {
+              // Close previous group if unclosed
+              if (curHeader) {
+                groups.push({ type: "iteration", header: curHeader, footer: null, children: curChildren });
+              }
+              curHeader = item;
+              curChildren = [];
+            } else if (item.kind === "iteration-end") {
+              if (curHeader) {
+                groups.push({ type: "iteration", header: curHeader, footer: item, children: curChildren });
+                curHeader = null;
+                curChildren = [];
+              }
+            } else if (curHeader) {
+              curChildren.push(item);
+            } else {
+              groups.push({ type: "standalone", item, index: i });
+            }
+          });
+          // Unclosed group (current iteration in progress)
+          if (curHeader) {
+            groups.push({ type: "iteration", header: curHeader, footer: null, children: curChildren });
+          }
+
+          return groups.map((group, gi) => {
+            if (group.type === "standalone") {
+              const item = group.item;
+              if (item.kind === "blocks") {
+                return <div key={`s-${gi}`} className="my-1"><BlocksRenderer blocks={item.blocks} isStreaming={false} /></div>;
+              }
+              if (item.kind === "text") {
+                return <div key={`s-${gi}`} className="whitespace-pre-wrap break-all font-mono" dangerouslySetInnerHTML={{ __html: item.html }} />;
+              }
+              return null;
+            }
+
+            // Iteration group
+            const { header, footer, children } = group;
+            const isComplete = footer !== null;
+            const iterNum = header.iteration;
+            const isExpanded = expandedIterations.has(iterNum);
+
+            // Check if this is the last group and it's unclosed (in-progress) — include currentBlocks
+            const isLastUnclosed = !isComplete && gi === groups.length - 1;
+
+            return (
+              <CollapsibleIterationSection
+                key={`iter-${iterNum}`}
+                iterationNumber={iterNum}
+                storyId={header.storyId}
+                storyTitle={header.storyTitle}
+                success={isComplete ? (footer?.success ?? null) : null}
+                defaultExpanded={!isComplete}
+                expanded={isExpanded}
+                onToggle={() => {
+                  setExpandedIterations((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(iterNum)) next.delete(iterNum);
+                    else next.add(iterNum);
+                    return next;
+                  });
+                }}
+              >
+                {children.map((child, ci) => {
+                  if (child.kind === "blocks") {
+                    return <div key={ci} className="my-1"><BlocksRenderer blocks={child.blocks} isStreaming={false} /></div>;
+                  }
+                  if (child.kind === "text") {
+                    return <div key={ci} className="whitespace-pre-wrap break-all font-mono" dangerouslySetInnerHTML={{ __html: child.html }} />;
+                  }
+                  return null;
+                })}
+                {/* Include current streaming blocks inside the active iteration */}
+                {isLastUnclosed && currentBlocks.length > 0 && (
+                  <div className="my-1">
+                    <BlocksRenderer blocks={currentBlocks} isStreaming={isStreaming} />
+                  </div>
+                )}
+              </CollapsibleIterationSection>
+            );
+          });
+        })()}
+
+        {/* Current streaming blocks — only if no iteration group is active */}
+        {currentBlocks.length > 0 && currentIterationRef.current === null && (
           <div className="my-1">
             <BlocksRenderer blocks={currentBlocks} isStreaming={isStreaming} />
           </div>

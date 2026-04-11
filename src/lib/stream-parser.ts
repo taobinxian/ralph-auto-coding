@@ -51,7 +51,12 @@ export interface SessionStats {
  * 纯函数：接收当前 blocks 和一个 stream event，返回新的 blocks 数组。
  * event 结构来自 Claude CLI --include-partial-messages 输出的 stream_event.event 字段。
  */
-export function parseStreamEvent(blocks: ChatBlock[], event: Record<string, unknown>): ChatBlock[] {
+/**
+ * messageOffset: number of non-tool_result blocks already present from previous messages.
+ * Each new message_start resets the content_block index to 0, but our blocks array is cumulative.
+ * The caller must track this offset and pass it in.
+ */
+export function parseStreamEvent(blocks: ChatBlock[], event: Record<string, unknown>, messageOffset: number = 0): ChatBlock[] {
   const eventType = event.type as string | undefined;
   if (!eventType) return blocks;
 
@@ -92,11 +97,13 @@ export function parseStreamEvent(blocks: ChatBlock[], event: Record<string, unkn
     const delta = event.delta as Record<string, unknown> | undefined;
     if (index == null || !delta) return next;
 
-    // Find the block at this index (only non-tool_result blocks from stream events)
+    // Find the block at this index, accounting for messageOffset
+    // The actual position = messageOffset + index (in non-tool_result blocks)
+    const targetStreamIndex = messageOffset + index;
     let streamIndex = 0;
     for (let i = 0; i < next.length; i++) {
       if (next[i].type === "tool_result") continue;
-      if (streamIndex === index) {
+      if (streamIndex === targetStreamIndex) {
         const block = { ...next[i] };
         const deltaType = delta.type as string;
 
@@ -120,10 +127,11 @@ export function parseStreamEvent(blocks: ChatBlock[], event: Record<string, unkn
     const index = event.index as number | undefined;
     if (index == null) return next;
 
+    const targetStreamIndex = messageOffset + index;
     let streamIndex = 0;
     for (let i = 0; i < next.length; i++) {
       if (next[i].type === "tool_result") continue;
-      if (streamIndex === index) {
+      if (streamIndex === targetStreamIndex) {
         next[i] = { ...next[i], isComplete: true } as ChatBlock;
         break;
       }

@@ -248,6 +248,13 @@ export class RalphRunner {
         this.callbacks.onStreamEvent?.(event);
       }
     }
+    // Forward tool results from "user" type events
+    if (type === "user") {
+      this.callbacks.onStreamEvent?.({
+        type: "tool_result_event",
+        ...json,
+      });
+    }
     // result events and other types are consumed internally
     // but we still forward the raw event for observability
     if (type === "result") {
