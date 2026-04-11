@@ -30,7 +30,7 @@
 ### 安装
 
 ```bash
-git clone https://codeup.aliyun.com/deepinnet/deepinnet-tools/ralph-dashboard.git
+git clone https://github.com/taobinxian/ralph-auto-coding.git
 cd ralph-dashboard
 npm install
 ```
