@@ -1,51 +1,38 @@
 # Ralph Progress Log
-Started: 2026-04-10
+Started: 2026/4/11 13:47:16
 ---
 
 ## Codebase Patterns
-- 项目使用 src/ 目录结构：src/app/（Next.js）、src/components/（前端组件）、src/lib/（后端逻辑）、src/types/（共享类型）
-- TypeScript 路径别名：@/* → src/*
-- 自定义服务器入口：src/server.ts（tsx 运行，HTTP + WebSocket 共存）
-- 单例模式通过 globalThis 实现（ProcessManager、ClaudeSessionManager）
-- ProcessManager 使用 RalphRunner 实例替代 ralph.sh spawn
-- WsMessage type：stream-event | iteration-start | iteration-end | progress-update | stdout | stderr | exit | replay
-- ProgressPanel 支持双通道更新：WebSocket 实时推送（taskId prop）+ 5 秒轮询 fallback
-- chat/ 子组件目录：src/components/chat/（ThinkingBlock、ToolCallBlock、ToolResultBlock、DiffView）
-- ChatPanel 流式渲染：chatBlocksRef + chatBlocks state，claude-done 时快照到 message.blocks
-- e2e 测试：Playwright，port 3099，配置在 playwright.config.ts，测试文件在 e2e/
-- 全局设计系统 CSS 变量在 globals.css :root，字体 Outfit + JetBrains Mono
-- 生产模式用 npm run serve（自动恢复），开发用 npm run dev
-- instances API 同时扫描 ralph.sh 和 RalphRunner 的 claude 进程（匹配 scripts/ralph/CLAUDE.md）
-- kill API（POST /api/ralph/kill）可终止外部进程
-- init API（POST /api/ralph/init）执行 setup-ralph.sh 初始化目标项目
-- RalphInitResponse 类型定义在 src/types/index.ts
+- 类型定义集中在 src/types/index.ts，按功能分组添加
+- 使用 @/* 路径别名导入（如 `@/types`、`@/lib/user-store`）
+- 项目数据文件放在根目录 data/ 下，已加入 .gitignore
+- API route 使用 NextRequest/NextResponse，返回类型 NextResponse<T>
+- auth 相关 API 统一放在 src/app/api/auth/ 目录下
+
 ---
 
 ## 2026-04-11 - US-001
-- 实现了 Ralph 初始化 API：POST /api/ralph/init
-- 请求体 { projectPath: string }，执行 scripts/setup-ralph.sh --no-skills
-- 路径安全校验：绝对路径、无 ..、禁止系统目录（/etc /var /sys /proc /dev /private）
-- 校验目录存在、是 Git 仓库、setup-ralph.sh 存在
-- 成功返回 { success: true }，失败返回 { success: false, error: string }
-- Files changed: src/app/api/ralph/init/route.ts (new), src/types/index.ts (updated)
+- 实现了用户数据模型（User, LoginRequest, LoginResponse, RegisterRequest, RegisterResponse 类型）
+- 创建了 src/lib/user-store.ts，基于 JSON 文件存储用户数据（data/users.json）
+- 导出 getUsers、getUserByUsername、createUser 三个异步函数
+- 密码哈希使用 crypto.scryptSync + 随机 salt，额外导出 hashPassword/verifyPassword 供后续 API 使用
+- data/ 已添加到 .gitignore
+- Files changed: src/types/index.ts, src/lib/user-store.ts, .gitignore
 - **Learnings for future iterations:**
-  - 复用 validate-path/route.ts 的路径校验模式：stat + isDirectory + join(.git) 三步验证
-  - execFileAsync 的 timeout 选项可直接控制脚本超时（30s）
-  - 错误处理中 stderr 可能为空字符串，需要 fallback 默认错误信息
+  - user-store 额外导出了 hashPassword 和 verifyPassword，登录 API (US-003) 可直接使用
+  - 文件存储无并发保护，当前规模足够但不适合高并发场景
 ---
 
 ## 2026-04-11 - US-002
-- 实现了初始化确认 Modal 与自动重新校验功能
-- 新增 4 个 state：initModalOpen、initializing、initError、initSuccess
-- 新增 canInitRalph 计算变量：当路径是有效 Git 仓库但缺少 Ralph 文件时为 true
-- 蓝色提示区域：在校验错误信息下方显示，提供"初始化 Ralph"按钮
-- Modal 复用 archiveModal 的样式模式（bg-slate-900/90 + backdrop-blur-xl + border-white/10）
-- 初始化成功后自动调用 validate(path) 重新校验，canInitRalph 变为 false，控制面板正常显示
-- 成功 toast 使用 fixed 定位 3 秒后消失
-- Files changed: src/app/page.tsx (updated)
+- 创建了 src/app/api/auth/register/route.ts 注册 API
+- 导出 POST handler，接收 { username, password } JSON 请求体
+- 用户名校验：正则 /^[a-zA-Z0-9_]{3,20}$/，不符合返回 400
+- 密码校验：长度至少 6 字符，不符合返回 400
+- 用户名重复返回 409
+- 注册成功调用 createUser 并返回 201
+- Typecheck 通过
+- Files changed: src/app/api/auth/register/route.ts, scripts/ralph/prd.json, scripts/ralph/progress.txt
 - **Learnings for future iterations:**
-  - canInitRalph 与 isFullyValid 互斥：isFullyValid 为 true 时 hasRalphSh/hasPrdJson 都为 true，canInitRalph 必为 false
-  - Modal 样式模式已稳定：fixed inset-0 z-50 + bg-black/60 backdrop-blur-sm 外层 + bg-slate-900/90 内层
-  - RalphInitResponse 类型已在 src/types/index.ts 中定义，前端 import 即用
-  - Toast 用 fixed top-20 right-8 z-50 不影响页面布局
+  - API route 遵循 NextRequest/NextResponse 模式，返回类型使用 NextResponse<T> 泛型
+  - auth 相关 API 放在 src/app/api/auth/ 目录下
 ---
