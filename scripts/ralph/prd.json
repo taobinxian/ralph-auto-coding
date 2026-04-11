@@ -72,7 +72,7 @@
         "Typecheck passes"
       ],
       "priority": 4,
-      "passes": false,
+      "passes": true,
       "notes": "Next.js Middleware 运行在 Edge Runtime，jose 库兼容 Edge。中间件配置使用 export const config = { matcher } 精确匹配路径。"
     },
     {
@@ -91,7 +91,7 @@
         "Typecheck passes"
       ],
       "priority": 5,
-      "passes": false,
+      "passes": true,
       "notes": "登录页不经过中间件保护（已在 US-004 的 matcher 中排除 /login）。Cookie 设置 httpOnly=false 是为了中间件可以读取。"
     },
     {
@@ -106,7 +106,7 @@
         "Typecheck passes"
       ],
       "priority": 6,
-      "passes": false,
+      "passes": true,
       "notes": "客户端仅需解码 JWT 获取用户名用于展示，安全验证由服务端中间件负责。使用 atob 解码 JWT payload 部分即可。"
     }
   ]

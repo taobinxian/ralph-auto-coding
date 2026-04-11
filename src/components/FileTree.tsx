@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 
 interface TreeNode {
   name: string;
@@ -52,6 +52,11 @@ export default function FileTree({ projectPath, onFileSelect }: { projectPath: s
       setLoading(false);
     }
   }, [projectPath, loadDir]);
+
+  // Auto-load on mount or when projectPath changes
+  useEffect(() => {
+    loadRoot();
+  }, [loadRoot]);
 
   const toggleNode = useCallback(
     async (nodePath: string) => {

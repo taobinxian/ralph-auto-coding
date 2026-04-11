@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import ProgressPanel from "@/components/ProgressPanel";
 import TerminalOutput from "@/components/TerminalOutput";
 import ChatPanel from "@/components/ChatPanel";
@@ -9,9 +10,12 @@ import FileViewer from "@/components/FileViewer";
 import FolderPicker from "@/components/FolderPicker";
 import PrdForm from "@/components/PrdForm";
 import InstanceList from "@/components/InstanceList";
+import { getTokenPayload } from "@/lib/client-auth";
 import type { ValidationResponse, TaskInfo, RalphInstance, InstancesResponse, RalphInitResponse } from "@/types";
 
 export default function Home() {
+  const router = useRouter();
+  const [currentUsername, setCurrentUsername] = useState<string | null>(null);
   const [path, setPath] = useState("/Users/taobinxian/ralph-dashboard");
   const [validating, setValidating] = useState(false);
   const [result, setResult] = useState<ValidationResponse | null>(null);
@@ -48,6 +52,18 @@ export default function Home() {
   const [selectedInstanceId, setSelectedInstanceId] = useState<string | null>(null);
   const instancesPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const initialSelectionDone = useRef(false);
+
+  useEffect(() => {
+    const payload = getTokenPayload();
+    if (payload) {
+      setCurrentUsername(payload.username);
+    }
+  }, []);
+
+  function handleLogout() {
+    document.cookie = "token=; path=/; max-age=0";
+    router.push("/login");
+  }
 
   const validate = useCallback(async (pathValue: string) => {
     if (!pathValue.trim()) {
@@ -347,24 +363,45 @@ export default function Home() {
             Ralph Dashboard
           </span>
         </div>
-        <div
-          className="flex items-center gap-2 text-sm"
-          style={{ color: "var(--color-text-secondary)" }}
-          data-testid="running-count"
-        >
-          <span className="relative flex h-2 w-2">
-            <span
-              className="absolute inline-flex h-full w-full rounded-full opacity-75 animate-ping"
-              style={{ backgroundColor: "var(--color-success)" }}
-            />
-            <span
-              className="relative inline-flex h-2 w-2 rounded-full"
-              style={{ backgroundColor: "var(--color-success)" }}
-            />
-          </span>
-          <span>
-            {instances.filter((i) => i.status === "running").length} 个运行中
-          </span>
+        <div className="flex items-center gap-4">
+          <div
+            className="flex items-center gap-2 text-sm"
+            style={{ color: "var(--color-text-secondary)" }}
+            data-testid="running-count"
+          >
+            <span className="relative flex h-2 w-2">
+              <span
+                className="absolute inline-flex h-full w-full rounded-full opacity-75 animate-ping"
+                style={{ backgroundColor: "var(--color-success)" }}
+              />
+              <span
+                className="relative inline-flex h-2 w-2 rounded-full"
+                style={{ backgroundColor: "var(--color-success)" }}
+              />
+            </span>
+            <span>
+              {instances.filter((i) => i.status === "running").length} 个运行中
+            </span>
+          </div>
+          {currentUsername && (
+            <div className="flex items-center gap-3 text-sm">
+              <span style={{ color: "var(--color-text-secondary)" }}>
+                {currentUsername}
+              </span>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="px-3 py-1 rounded-md text-sm cursor-pointer transition-opacity hover:opacity-80"
+                style={{
+                  backgroundColor: "rgba(255,255,255,0.1)",
+                  color: "var(--color-text-secondary)",
+                  border: "1px solid var(--color-border)",
+                }}
+              >
+                登出
+              </button>
+            </div>
+          )}
         </div>
       </header>
 
