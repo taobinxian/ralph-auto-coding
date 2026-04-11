@@ -1,151 +1,58 @@
 {
-  "project": "ralph-dashboard",
-  "branchName": "ralph/dashboard-ui-redesign",
-  "description": "Dashboard 页面交互和风格样式美化 — Industrial Command Center 风格重设计，深色主题、玻璃拟态、微动画、精致排版。不修改 ChatPanel 和 TerminalOutput 组件内部样式。包含 Playwright e2e 测试保障。",
+  "project": "RalphDashboard",
+  "branchName": "ralph/ralph-init",
+  "description": "项目 Ralph 自动初始化 — 当用户选择未安装 Ralph 的项目时，弹出确认 Modal 后执行 setup-ralph.sh 初始化，完成后自动重新校验",
   "userStories": [
     {
-      "id": "US-100",
-      "title": "Playwright e2e 测试基础设施搭建",
-      "description": "安装 Playwright 并配置 e2e 测试环境，创建测试工具函数和基础 smoke test，确保后续每个 story 都能编写 e2e 测试验证",
+      "id": "US-001",
+      "title": "Ralph 初始化 API",
+      "description": "As a developer, I need a backend API to run setup-ralph.sh in a target project directory so that the frontend can trigger Ralph initialization.",
       "acceptanceCriteria": [
-        "package.json 新增 @playwright/test 为 devDependency",
-        "package.json scripts 新增 test:e2e 命令（playwright test）",
-        "项目根目录新增 playwright.config.ts，配置 baseURL 为 localhost:3000，webServer 自动启动 dev server",
-        "playwright.config.ts 中 testDir 指向 e2e/",
-        "e2e/ 目录下新增 helpers.ts，导出 waitForPageReady() 等通用工具函数",
-        "e2e/ 目录下新增 smoke.spec.ts，验证首页可访问且包含 Ralph Dashboard 标题文字",
-        "npx playwright test smoke.spec.ts 通过",
-        "Typecheck passes"
+        "创建 src/app/api/ralph/init/route.ts，导出 async function POST(request: NextRequest)",
+        "请求体 JSON 格式：{ projectPath: string }，使用 await request.json() 解析，解析失败返回 { success: false, error: 'Invalid JSON body' } + status 400",
+        "路径安全校验：projectPath 必须以 '/' 开头（绝对路径），不含 '..'（禁止路径遍历），不以 /etc、/var、/sys、/proc、/dev、/private 开头（禁止系统目录）。任一失败返回 { success: false, error: '路径不安全' } + status 400",
+        "使用 node:fs/promises 的 stat 校验 projectPath 存在且为目录，失败返回 { success: false, error: '路径不存在或不是目录' } + status 400",
+        "校验 {projectPath}/.git 目录存在（是 Git 仓库），失败返回 { success: false, error: '非 Git 仓库，请先执行 git init' } + status 400",
+        "计算 setup-ralph.sh 绝对路径：path.resolve(process.cwd(), 'scripts/setup-ralph.sh')，使用 stat 校验该文件存在，不存在返回 { success: false, error: 'Dashboard 的 setup-ralph.sh 不存在' } + status 500",
+        "使用 child_process.execFile('bash', [setupScriptPath, '--no-skills'], { cwd: projectPath, timeout: 30000 }) 执行脚本（promisify 后 await），--no-skills 跳过 skills 安装",
+        "执行成功（exit code 0）返回 { success: true }",
+        "执行失败（非零 exit code 或 timeout）：返回 { success: false, error: stderr 内容，若 stderr 为空则 '初始化脚本执行失败' } + status 500",
+        "在 src/types/index.ts 中添加 RalphInitResponse 类型：{ success: boolean; error?: string }",
+        "Typecheck passes",
+        "E2E 验证：对一个有 .git 但无 scripts/ralph 的测试目录调用 curl -X POST http://localhost:3001/api/ralph/init -H 'Content-Type: application/json' -d '{\"projectPath\":\"/path/to/test\"}' 确认返回 { success: true }，确认目标目录下 scripts/ralph/ralph.sh 和 scripts/ralph/CLAUDE.md 已创建"
       ],
-      "passes": true
+      "priority": 1,
+      "passes": true,
+      "notes": "复用 validate-path/route.ts 中的路径校验模式。setup-ralph.sh 需要网络连接（内部 git clone Ralph 仓库）。脚本需要 git 和 jq 命令可用，不可用时脚本会报错，API 将 stderr 返回给前端。"
     },
     {
-      "id": "US-101",
-      "title": "全局设计系统 — CSS 变量、字体、背景氛围",
-      "description": "建立全局设计系统：引入 Outfit + JetBrains Mono 字体，定义 CSS 变量色板（深邃 slate 基底 + 电光蓝强调），设置深色渐变背景和微妙的网格纹理，替换 bg-gray-50 浅色主题",
+      "id": "US-002",
+      "title": "初始化确认 Modal 与自动重新校验",
+      "description": "As a user, I want to be prompted to initialize Ralph when the project lacks it, and have the path re-validated automatically after initialization.",
       "acceptanceCriteria": [
-        "src/app/globals.css 在 :root 下定义至少 12 个 CSS 变量：--color-bg-primary (#0a0f1a)、--color-bg-secondary、--color-bg-glass、--color-accent (#3b82f6)、--color-success (#10b981)、--color-warning (#f59e0b)、--color-danger、--color-text-primary、--color-text-secondary、--color-text-muted、--color-border、--color-glow",
-        "src/app/layout.tsx 通过 next/font/google 引入 Outfit（权重 400/500/600/700）和 JetBrains Mono（权重 400/500），设置为 CSS 变量 --font-sans 和 --font-mono",
-        "src/app/layout.tsx body 的 className 应用 Outfit 字体和深色背景色 var(--color-bg-primary)",
-        "src/app/globals.css 包含 body::before 伪元素实现的网格纹理背景（使用 repeating-linear-gradient，网格线间距 40-60px，线色 rgba 白色透明度低于 0.05）",
-        "src/app/page.tsx 的 main 元素移除 bg-gray-50，使用 var(--color-bg-primary) 或继承 body 背景",
-        "全局样式变更不得影响 src/components/TerminalOutput.tsx 和 src/components/ChatPanel.tsx 及其子组件（src/components/chat/ 目录下）的现有样式，这些组件保持原有配色和字体不变",
-        "e2e/design-system.spec.ts 验证：body 的 computed background-color 为深色（RGB 各通道 < 30）；页面包含 --color-accent CSS 变量；无 bg-gray-50 类名残留",
-        "Typecheck passes"
+        "在 src/app/page.tsx 中新增 4 个 state：initModalOpen: boolean（默认 false）、initializing: boolean（默认 false）、initError: string | null（默认 null）、initSuccess: boolean（默认 false）",
+        "新增计算变量 canInitRalph：result !== null && result.checks.exists === true && result.checks.isDirectory === true && result.checks.isGitRepo === true && (result.checks.hasRalphSh === false || result.checks.hasPrdJson === false)",
+        "当 canInitRalph 为 true 时，在现有校验错误信息（红色文字）下方渲染蓝色提示区域：div 样式 bg-blue-500/10 border border-blue-500/20 rounded-lg p-3 mt-2，内部 flex items-center justify-between，左侧文字 '该项目是有效的 Git 仓库，但尚未安装 Ralph 运行环境。'（text-sm，color: var(--color-text-secondary)）+ 右侧 '初始化 Ralph' 按钮",
+        "初始化 Ralph 按钮样式：rounded-lg px-4 py-1.5 text-sm font-medium text-white，style={{ background: 'linear-gradient(135deg, var(--color-accent), #2563eb)' }}，onClick 设置 initModalOpen = true",
+        "Modal 仅当 initModalOpen === true 时渲染。外层 div：fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm",
+        "Modal 内层 div：mx-4 w-full max-w-md rounded-2xl p-6 shadow-2xl bg-slate-900/90 backdrop-blur-xl border border-white/10",
+        "Modal 标题：h3 元素，文字 '初始化 Ralph'，className text-lg font-semibold，style={{ color: 'var(--color-text-primary)' }}",
+        "Modal 正文第一行：p 元素，文字 '该项目尚未安装 Ralph 运行环境，是否立即初始化？'，className text-sm mb-1，style={{ color: 'var(--color-text-secondary)' }}",
+        "Modal 正文第二行：p 元素，文字 '将安装 ralph.sh、CLAUDE.md、prd.json.example 到 scripts/ralph/ 目录'，className text-xs mb-4，style={{ color: 'var(--color-text-muted)' }}",
+        "当 initError 不为 null 时，在按钮区域上方渲染 p 元素，className text-sm text-red-400 mb-3，内容为 initError",
+        "Modal 底部 div className flex justify-end gap-3，包含两个按钮：",
+        "取消按钮：className rounded-lg border px-4 py-2 text-sm font-medium bg-white/10 border-white/20 hover:bg-white/15 transition-colors，style={{ color: 'var(--color-text-secondary)' }}，onClick 设置 initModalOpen=false 并设置 initError=null",
+        "初始化按钮：className rounded-lg px-4 py-2 text-sm font-medium text-white disabled:opacity-50 transition-all hover:brightness-110，style={{ background: 'linear-gradient(135deg, var(--color-accent), #2563eb)' }}，disabled={initializing}，文字为 initializing ? '初始化中...' : '初始化'",
+        "点击初始化按钮的 handler：设置 initializing=true + initError=null → fetch('/api/ralph/init', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectPath: path }) }) → 成功(data.success===true)时：initModalOpen=false + initSuccess=true + 调用 validate(path) + setTimeout 3秒后 initSuccess=false → 失败(data.success===false)时：initError = data.error || '初始化失败' → catch 网络异常：initError = '网络错误，请重试' → finally：initializing=false",
+        "成功 toast：当 initSuccess === true 时渲染 div，className fixed top-20 right-8 z-50 rounded-lg px-4 py-2 text-sm font-medium text-white shadow-lg，style={{ background: 'var(--color-success)' }}，内容 '✓ Ralph 初始化完成'",
+        "重新校验通过后 result.valid === true 时 canInitRalph 自动为 false，蓝色提示区域消失，控制面板（启动 Ralph、生成 PRD 按钮等）正常显示",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill",
+        "E2E 验证：在 Dashboard 输入一个有 .git 但无 scripts/ralph 的项目路径 → 确认出现蓝色提示区域 + '初始化 Ralph' 按钮 → 点击按钮 → 确认弹出 Modal → 点击初始化 → 等待完成 → 确认 toast 显示 '✓ Ralph 初始化完成' → 确认路径输入框旁显示绿色勾号 → 确认启动 Ralph 按钮可见可点击"
       ],
-      "passes": true
-    },
-    {
-      "id": "US-102",
-      "title": "页面头部重设计 — 品牌标识与状态概览栏",
-      "description": "重新设计 Dashboard 头部区域：将简单的 h1 标题升级为包含 Ralph 品牌标识、全局状态摘要（运行中实例数）的顶栏，使用玻璃拟态效果和微妙的底部发光边框",
-      "acceptanceCriteria": [
-        "src/app/page.tsx 头部区域替换为 flex 布局顶栏：左侧品牌标识区 + 右侧状态摘要区",
-        "品牌标识使用风格化 SVG 图标（内联 SVG，不引入图片文件）+ Ralph Dashboard 文字，文字使用 Outfit 字体 700 权重",
-        "右侧状态摘要显示运行中实例数量（从 instances state 中 filter status=running 计算），格式如 '2 个运行中'",
-        "顶栏容器使用 backdrop-blur-xl + bg-white/5 或 bg-slate-900/60 实现玻璃拟态",
-        "顶栏底部使用 box-shadow: 0 1px 0 0 rgba(59,130,246,0.3) 或等效 border-bottom + opacity 实现强调色发光线",
-        "顶栏使用 sticky top-0 z-30 固定在页面顶部",
-        "e2e/header.spec.ts 验证：页面包含 'Ralph Dashboard' 文字；顶栏有 backdrop-filter CSS 属性；运行中实例数为数字文本",
-        "Typecheck passes"
-      ],
-      "passes": true
-    },
-    {
-      "id": "US-103",
-      "title": "InstanceList 重设计 — 指挥中心实例卡片",
-      "description": "重设计实例列表：卡片使用玻璃拟态风格，状态指示器换为脉冲光点动画，进度条升级为渐变发光效果，选中态使用强调色边框发光，增加 hover 悬浮动效",
-      "acceptanceCriteria": [
-        "src/components/InstanceList.tsx 每个卡片容器使用 bg-white/5 backdrop-blur-md border border-white/10 rounded-xl 实现玻璃拟态",
-        "运行中实例（status=running）的状态点使用 CSS @keyframes 动画：box-shadow 在 0%/100% 为 0 0 0 0 rgba(16,185,129,0.7)，50% 为 0 0 8px 4px rgba(16,185,129,0.3)",
-        "进度条使用 background: linear-gradient(90deg, var(--color-accent), var(--color-success)) + box-shadow: 0 0 6px var(--color-accent)",
-        "选中卡片使用 border-color: var(--color-accent) + box-shadow: 0 0 12px rgba(59,130,246,0.25)",
-        "卡片 hover 添加 transform: translateY(-2px) + transition: all 0.2s ease",
-        "卡片内文字颜色使用 var(--color-text-primary) 和 var(--color-text-secondary)，替换原 hardcoded 颜色",
-        "e2e/instance-list.spec.ts 验证：实例卡片可见且可点击切换选中态；选中卡片的 border-color 为蓝色系（RGB blue 通道 > 200）；卡片 hover 后 transform 包含 translateY",
-        "Typecheck passes"
-      ],
-      "passes": true
-    },
-    {
-      "id": "US-104",
-      "title": "路径输入与控制面板重设计",
-      "description": "重设计项目路径输入区域和控制面板：输入框使用深色主题边框发光效果，按钮组升级为渐变背景 + hover 动效，任务信息卡片使用玻璃拟态",
-      "acceptanceCriteria": [
-        "src/app/page.tsx 路径输入框使用 bg-white/5 border-white/10 text-white placeholder-white/30 样式，focus 时 border-color 切换为 var(--color-accent) + box-shadow: 0 0 0 3px rgba(59,130,246,0.15)",
-        "启动 Ralph 按钮使用 background: linear-gradient(135deg, #10b981, #059669) + hover 时 brightness(1.1) + active 时 scale(0.97)",
-        "停止 Ralph 按钮使用 background: linear-gradient(135deg, #ef4444, #dc2626) + 同样的 hover/active 效果",
-        "生成 PRD 按钮使用 background: linear-gradient(135deg, #8b5cf6, #7c3aed) + 同样的 hover/active 效果",
-        "任务信息卡片使用 bg-white/5 backdrop-blur border border-white/10 rounded-xl 样式，内部文字使用 CSS 变量色",
-        "迭代次数 input 使用与路径输入框一致的深色主题样式",
-        "e2e/controls.spec.ts 验证：路径输入框 focus 时 box-shadow 包含 rgba；启动按钮 background 包含 gradient；按钮 disabled 时 opacity < 1",
-        "Typecheck passes"
-      ],
-      "passes": true
-    },
-    {
-      "id": "US-105",
-      "title": "标签页切换器与主内容区外层容器重设计",
-      "description": "重设计终端/对话标签页切换器：使用下划线滑动指示器替代背景色切换，添加切换过渡动画。外层包裹容器使用边框和内阴影增强深度感，不修改 TerminalOutput 和 ChatPanel 组件内部样式",
-      "acceptanceCriteria": [
-        "src/app/page.tsx 标签按钮移除 bg-[#252525] 背景色切换方式，改为底部 2px border-bottom 指示激活态，激活色 var(--color-accent)，非激活色 transparent",
-        "标签按钮文字颜色：激活态 var(--color-text-primary)，非激活态 var(--color-text-muted)",
-        "标签底部指示条使用 transition: border-color 0.2s ease 实现平滑切换",
-        "非激活标签 hover 时 border-bottom-color 变为 var(--color-text-muted) 作为预览",
-        "终端/对话的外层 div 容器添加 border border-white/10 rounded-xl shadow-inner shadow-black/20，不修改 TerminalOutput 和 ChatPanel 组件内部任何样式",
-        "外部实例占位提示文字使用 var(--color-text-muted) 颜色",
-        "e2e/tabs.spec.ts 验证：点击 'Claude 对话' 标签后该标签 border-bottom 为蓝色系；点击 '终端输出' 后切换回来；TerminalOutput 容器内部背景色仍为 #1e1e1e 或 #0d1117（未被覆盖）",
-        "Typecheck passes"
-      ],
-      "passes": true
-    },
-    {
-      "id": "US-106",
-      "title": "ProgressPanel 重设计 — 数据可视化风格进度面板",
-      "description": "重设计进度面板：使用玻璃拟态容器，Story 完成状态使用色彩编码的进度指示，总进度使用渐变发光进度条，完成动画升级为发光脉冲效果",
-      "acceptanceCriteria": [
-        "src/components/ProgressPanel.tsx 外层容器使用 bg-white/5 backdrop-blur-md border border-white/10 rounded-xl 玻璃拟态",
-        "Story 状态使用三色编码：已通过 var(--color-success) 绿色圆点、进行中 var(--color-accent) 蓝色脉冲圆点、待定 var(--color-text-muted) 灰色圆点",
-        "总进度条使用 background: linear-gradient(90deg, var(--color-accent), var(--color-success)) + box-shadow: 0 0 8px var(--color-accent) 发光效果",
-        "Story 完成时的高亮动画使用 @keyframes：box-shadow 从 0 0 0 0 rgba(16,185,129,0.6) 渐变到 0 0 20px 4px rgba(16,185,129,0) 的脉冲效果，持续 1.5s",
-        "面板标题使用 Outfit 字体 600 权重 + var(--color-text-primary) 颜色，标题旁有 2px 宽的 var(--color-accent) 竖线装饰",
-        "面板内所有文字颜色使用 CSS 变量，无 hardcoded 灰色值残留",
-        "e2e/progress-panel.spec.ts 验证：进度面板容器有 backdrop-filter 属性；进度条的 background 包含 gradient；面板标题文字可见",
-        "Typecheck passes"
-      ],
-      "passes": true
-    },
-    {
-      "id": "US-107",
-      "title": "模态对话框重设计 — FolderPicker、PrdForm、归档确认",
-      "description": "统一重设计三个模态对话框：使用深色玻璃拟态风格，按钮与全局设计系统一致，背景遮罩使用模糊效果",
-      "acceptanceCriteria": [
-        "src/components/FolderPicker.tsx 模态容器使用 bg-slate-900/90 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl，替换原 bg-white",
-        "src/components/PrdForm.tsx 模态容器使用与 FolderPicker 相同的玻璃拟态样式",
-        "src/app/page.tsx 归档确认模态容器使用与 FolderPicker 相同的玻璃拟态样式，替换原 bg-white",
-        "三个模态的背景遮罩统一使用 bg-black/60 backdrop-blur-sm，替换原 bg-black/50 或 bg-black/40",
-        "模态内按钮样式统一：主操作按钮使用对应语义渐变（确认=蓝色渐变、危险=红色渐变、成功=绿色渐变），次要按钮使用 bg-white/10 border-white/20 hover:bg-white/15",
-        "模态内文字、输入框、标签颜色与深色主题一致（text-white、text-white/70 等）",
-        "e2e/modals.spec.ts 验证：点击浏览按钮打开 FolderPicker 模态，模态可见且背景有 backdrop-filter；模态内有关闭/取消按钮可点击关闭；关闭后模态不可见",
-        "Typecheck passes"
-      ],
-      "passes": true
-    },
-    {
-      "id": "US-108",
-      "title": "全局微交互与入场动画",
-      "description": "添加页面级入场动画和全局微交互：页面加载时各区域依次淡入，按钮点击有 scale 反馈，自定义滚动条样式限定非终端非对话区域",
-      "acceptanceCriteria": [
-        "src/app/globals.css 定义 @keyframes fadeInUp：from { opacity:0; transform:translateY(12px) } to { opacity:1; transform:translateY(0) }",
-        "src/app/globals.css 定义 @keyframes fadeIn：from { opacity:0 } to { opacity:1 }",
-        "src/app/globals.css 定义 .animate-fade-in-up 类使用 fadeInUp 动画，duration 0.5s ease-out forwards，默认 opacity:0",
-        "src/app/page.tsx 顶栏、实例列表、控制面板、主内容区分别使用 .animate-fade-in-up + animation-delay 0ms/100ms/200ms/300ms 实现依次入场",
-        "src/app/globals.css 通过 .custom-scrollbar 类定义自定义滚动条（::-webkit-scrollbar width 6px、thumb bg-white/20 rounded-full、track transparent），仅在 ProgressPanel 和 InstanceList 等非终端非对话组件上使用该类",
-        "所有 button 元素在 globals.css 中添加 transition: transform 0.1s ease; 和 active 伪类 transform: scale(0.97)",
-        "e2e/animations.spec.ts 验证：页面加载后 1s 内顶栏元素的 opacity 为 1（入场动画完成）；点击启动按钮后按钮 transform 短暂变化；TerminalOutput 内部无 .custom-scrollbar 类",
-        "Typecheck passes"
-      ],
-      "passes": true
+      "priority": 2,
+      "passes": true,
+      "notes": "Modal 样式完全复用归档确认 Modal 的模式（参考 page.tsx 中 archiveModal 的渲染代码，约第 681 行）。canInitRalph 在 isFullyValid 为 true 时一定为 false（因为 hasRalphSh 和 hasPrdJson 都通过了），所以蓝色提示和控制面板不会同时显示。initSuccess toast 使用 fixed 定位不影响页面布局。"
     }
   ]
 }
