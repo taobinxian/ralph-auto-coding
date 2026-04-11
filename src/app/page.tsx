@@ -4,6 +4,8 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import ProgressPanel from "@/components/ProgressPanel";
 import TerminalOutput from "@/components/TerminalOutput";
 import ChatPanel from "@/components/ChatPanel";
+import FileTree from "@/components/FileTree";
+import FileViewer from "@/components/FileViewer";
 import FolderPicker from "@/components/FolderPicker";
 import PrdForm from "@/components/PrdForm";
 import InstanceList from "@/components/InstanceList";
@@ -17,7 +19,8 @@ export default function Home() {
 
   const [folderPickerOpen, setFolderPickerOpen] = useState(false);
   const [prdFormOpen, setPrdFormOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<"terminal" | "chat">("terminal");
+  const [activeTab, setActiveTab] = useState<"terminal" | "chat" | "files">("terminal");
+  const [viewingFile, setViewingFile] = useState<string | null>(null);
   const [claudeSessionId, setClaudeSessionId] = useState<string | null>(null);
   const claudeSessionCreatedForPath = useRef<string | null>(null);
 
@@ -271,7 +274,7 @@ export default function Home() {
   const handlePrdGenerate = (projectName: string, description: string) => {
     setPrdFormOpen(false);
     setActiveTab("chat");
-    const prompt = `请为以下功能生成 Ralph 格式的 prd.json：\n\n项目名称：${projectName}\n功能描述：${description}\n\n项目结构约束（所有文件路径必须遵守）：\n- 源码全部在 src/ 目录下，禁止在根目录创建 app/、lib/、components/ 目录\n- API routes: src/app/api/<name>/route.ts\n- 前端组件: src/components/<Name>.tsx\n- 后端逻辑: src/lib/<name>.ts\n- 类型定义: src/types/index.ts\n- TypeScript 别名: @/* → src/*\n\n要求：输出完整的 prd.json JSON 代码块，遵循 Ralph PRD 格式（包含 project、branchName、description、userStories 数组），每个 story 足够小可在一次 Ralph 迭代内完成，验收标准中的文件路径必须使用 src/ 前缀，最后一条必须是 Typecheck passes。`;
+    const prompt = `请为以下功能生成 Ralph 格式的 prd.json，并将文件保存到 scripts/ralph/prd.json：\n\n项目名称：${projectName}\n功能描述：${description}\n\n重要：prd.json 必须保存到 scripts/ralph/prd.json（不是 .claude/skills/ 目录）。\n\n要求：\n1. 输出完整的 prd.json JSON，遵循 Ralph PRD 格式（包含 project、branchName、description、userStories 数组）\n2. 每个 story 足够小可在一次 Ralph 迭代内完成\n3. 验收标准具体可验证，最后一条必须是 Typecheck passes\n4. 直接将 JSON 写入 scripts/ralph/prd.json 文件`;
     setPendingChatMessage(prompt);
   };
 
@@ -289,11 +292,13 @@ export default function Home() {
 
   const allPathChecksPassed = result !== null && !result.error && result.checks.exists &&
     result.checks.isDirectory && result.checks.isGitRepo &&
-    result.checks.hasRalphSh && result.checks.hasPrdJson;
+    result.checks.hasRalphSh;
 
   const isFullyValid = result?.valid === true;
   const claudeWarning = allPathChecksPassed && !result?.checks.claudeAvailable;
-  const canInitRalph = result !== null && result.checks.exists === true && result.checks.isDirectory === true && result.checks.isGitRepo === true && (result.checks.hasRalphSh === false || result.checks.hasPrdJson === false);
+  const noPrdJson = isFullyValid && !result?.checks.hasPrdJson;
+  const canInitRalph = result !== null && result.checks.exists === true && result.checks.isDirectory === true && result.checks.isGitRepo === true && result.checks.hasRalphSh === false;
+  const canInitGit = result !== null && result.checks.exists === true && result.checks.isDirectory === true && result.checks.isGitRepo === false;
 
   // Auto-create Claude session when path is validated
   useEffect(() => {
@@ -467,6 +472,44 @@ export default function Home() {
           <p className="mt-2 text-sm" style={{ color: "var(--color-warning)" }}>
             未检测到 claude CLI，请先安装 Claude Code
           </p>
+        )}
+
+        {!validating && noPrdJson && (
+          <p className="mt-2 text-sm" style={{ color: "var(--color-warning)" }}>
+            缺少 scripts/ralph/prd.json — 可通过「生成 PRD」按钮创建
+          </p>
+        )}
+
+        {/* Git init prompt */}
+        {canInitGit && (
+          <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-lg p-3 mt-2">
+            <div className="flex items-center justify-between">
+              <span className="text-sm" style={{ color: "var(--color-text-secondary)" }}>
+                该目录不是 Git 仓库，需要先初始化 Git。
+              </span>
+              <button
+                className="rounded-lg px-4 py-1.5 text-sm font-medium text-white transition-all hover:brightness-110"
+                style={{ background: "linear-gradient(135deg, var(--color-warning), #d97706)" }}
+                onClick={async () => {
+                  try {
+                    const res = await fetch("/api/ralph/git-init", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ projectPath: path }),
+                    });
+                    const data = await res.json();
+                    if (data.success) {
+                      validate(path);
+                    }
+                  } catch {
+                    // ignore
+                  }
+                }}
+              >
+                初始化 Git
+              </button>
+            </div>
+          </div>
         )}
 
         {/* Ralph init prompt */}
@@ -654,6 +697,27 @@ export default function Home() {
               >
                 Claude 对话
               </button>
+              <button
+                onClick={() => setActiveTab("files")}
+                className="px-4 py-1.5 text-sm font-medium transition-colors"
+                style={{
+                  color: activeTab === "files" ? "var(--color-text-primary)" : "var(--color-text-muted)",
+                  borderBottom: `2px solid ${activeTab === "files" ? "var(--color-accent)" : "transparent"}`,
+                }}
+                onMouseEnter={(e) => {
+                  if (activeTab !== "files") {
+                    e.currentTarget.style.borderBottomColor = "var(--color-text-muted)";
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (activeTab !== "files") {
+                    e.currentTarget.style.borderBottomColor = "transparent";
+                  }
+                }}
+                data-testid="tab-files"
+              >
+                文件树
+              </button>
             </div>
             <div className="flex-1 min-h-0 rounded-xl border border-white/10 shadow-inner shadow-black/20 overflow-hidden" data-testid="content-container">
             {activeTab === "terminal" ? (
@@ -664,7 +728,7 @@ export default function Home() {
               ) : (
                 <TerminalOutput taskId={terminalTaskId} />
               )
-            ) : (
+            ) : activeTab === "chat" ? (
               <ChatPanel
                 sessionId={claudeSessionId}
                 projectPath={path}
@@ -675,6 +739,17 @@ export default function Home() {
                   setClaudeSessionId(newSessionId);
                 }}
               />
+            ) : (
+              <div className="flex h-full">
+                <div className={viewingFile ? "w-64 shrink-0 border-r border-white/10 overflow-hidden" : "w-full"}>
+                  <FileTree projectPath={path} onFileSelect={(f) => setViewingFile(f)} />
+                </div>
+                {viewingFile && (
+                  <div className="flex-1 min-w-0">
+                    <FileViewer filePath={viewingFile} onClose={() => setViewingFile(null)} />
+                  </div>
+                )}
+              </div>
             )}
             </div>
           </div>

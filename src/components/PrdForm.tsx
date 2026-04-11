@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 interface PrdFormProps {
   open: boolean;
@@ -17,6 +17,11 @@ export default function PrdForm({
 }: PrdFormProps) {
   const [projectName, setProjectName] = useState(defaultProjectName);
   const [description, setDescription] = useState("");
+
+  // Sync projectName when defaultProjectName changes (e.g. user switches project path)
+  useEffect(() => {
+    setProjectName(defaultProjectName);
+  }, [defaultProjectName]);
 
   if (!open) return null;
 

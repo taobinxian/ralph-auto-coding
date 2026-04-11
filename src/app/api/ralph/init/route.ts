@@ -92,7 +92,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<RalphInit
 
   // Execute setup-ralph.sh
   try {
-    await execFileAsync("bash", [setupScriptPath, "--no-skills"], {
+    await execFileAsync("bash", [setupScriptPath], {
       cwd: projectPath,
       timeout: 30000,
     });

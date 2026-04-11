@@ -119,21 +119,15 @@ export async function POST(request: NextRequest): Promise<NextResponse<Validatio
     });
   }
 
-  // 5. Has prd.json
+  // 5. Has prd.json (optional - user creates via "生成 PRD")
   checks.hasPrdJson = await pathExists(join(path, "scripts", "ralph", "prd.json"));
-  if (!checks.hasPrdJson) {
-    return NextResponse.json({
-      valid: false,
-      checks,
-      error: "缺少 scripts/ralph/prd.json",
-    });
-  }
 
   // 6. Claude CLI available
   checks.claudeAvailable = await isClaudeAvailable();
 
+  // prd.json is NOT required for validation - user can create it after initialization
   const valid = checks.exists && checks.isDirectory && checks.isGitRepo &&
-    checks.hasRalphSh && checks.hasPrdJson && checks.claudeAvailable;
+    checks.hasRalphSh && checks.claudeAvailable;
 
   return NextResponse.json({ valid, checks });
 }

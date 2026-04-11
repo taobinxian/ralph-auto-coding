@@ -77,7 +77,7 @@ export interface ClaudeWsMessage {
 
 export interface DirectoryItem {
   name: string;
-  type: "directory";
+  type: "directory" | "file";
   path: string;
   hasGit?: boolean;
   hasRalph?: boolean;

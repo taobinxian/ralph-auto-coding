@@ -18,6 +18,7 @@ export async function GET(request: NextRequest): Promise<NextResponse<DirectoryL
   const searchParams = request.nextUrl.searchParams;
   const dirPath = searchParams.get("path") || "/Users";
   const showHidden = searchParams.get("showHidden") === "true";
+  const includeFiles = searchParams.get("includeFiles") === "true";
 
   if (!isPathSafe(dirPath)) {
     return NextResponse.json(
@@ -43,24 +44,34 @@ export async function GET(request: NextRequest): Promise<NextResponse<DirectoryL
 
   try {
     const entries = await readdir(dirPath, { withFileTypes: true });
-    const dirs = entries
+    const filtered = entries
       .filter((entry) => {
-        if (!entry.isDirectory()) return false;
         if (!showHidden && entry.name.startsWith(".")) return false;
+        if (!includeFiles && !entry.isDirectory()) return false;
         return true;
       })
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort((a, b) => {
+        // Directories first, then files
+        if (a.isDirectory() && !b.isDirectory()) return -1;
+        if (!a.isDirectory() && b.isDirectory()) return 1;
+        return a.name.localeCompare(b.name);
+      });
 
     const items: DirectoryItem[] = await Promise.all(
-      dirs.map(async (entry) => {
+      filtered.map(async (entry) => {
         const fullPath = join(dirPath, entry.name);
-        const [hasGit, hasRalph] = await Promise.all([
-          access(join(fullPath, ".git")).then(() => true, () => false),
-          access(join(fullPath, "scripts", "ralph")).then(() => true, () => false),
-        ]);
+        const isDir = entry.isDirectory();
+        let hasGit = false;
+        let hasRalph = false;
+        if (isDir) {
+          [hasGit, hasRalph] = await Promise.all([
+            access(join(fullPath, ".git")).then(() => true, () => false),
+            access(join(fullPath, "scripts", "ralph")).then(() => true, () => false),
+          ]);
+        }
         return {
           name: entry.name,
-          type: "directory" as const,
+          type: isDir ? "directory" as const : "file" as const,
           path: fullPath,
           ...(hasGit && { hasGit }),
           ...(hasRalph && { hasRalph }),
