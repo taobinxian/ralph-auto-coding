@@ -20,6 +20,9 @@ next-env.d.ts
 playwright-report/
 test-results/
 
+# User data
+data/
+
 # Ralph runtime files
 scripts/ralph/.last-branch
 scripts/ralph/archive/

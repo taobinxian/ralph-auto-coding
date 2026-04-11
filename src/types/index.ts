@@ -111,3 +111,32 @@ export interface RalphInitResponse {
   success: boolean;
   error?: string;
 }
+
+// Auth types
+export interface User {
+  id: string;
+  username: string;
+  passwordHash: string;
+  createdAt: string;
+}
+
+export interface LoginRequest {
+  username: string;
+  password: string;
+}
+
+export interface LoginResponse {
+  success: boolean;
+  token?: string;
+  error?: string;
+}
+
+export interface RegisterRequest {
+  username: string;
+  password: string;
+}
+
+export interface RegisterResponse {
+  success: boolean;
+  error?: string;
+}
