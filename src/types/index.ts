@@ -106,3 +106,8 @@ export interface RalphInstance {
 export interface InstancesResponse {
   instances: RalphInstance[];
 }
+
+export interface RalphInitResponse {
+  success: boolean;
+  error?: string;
+}
