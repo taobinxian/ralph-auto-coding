@@ -56,7 +56,7 @@
         "Typecheck passes"
       ],
       "priority": 3,
-      "passes": false,
+      "passes": true,
       "notes": "jose 是轻量级 JWT 库，支持 Edge Runtime。使用 HS256 算法。"
     },
     {

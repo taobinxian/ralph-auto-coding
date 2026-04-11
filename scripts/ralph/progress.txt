@@ -8,6 +8,7 @@ Started: 2026/4/11 13:47:16
 - 项目数据文件放在根目录 data/ 下，已加入 .gitignore
 - API route 使用 NextRequest/NextResponse，返回类型 NextResponse<T>
 - auth 相关 API 统一放在 src/app/api/auth/ 目录下
+- JWT 工具函数在 src/lib/auth.ts（signToken, verifyToken），使用 jose 库 + HS256
 
 ---
 
@@ -35,4 +36,19 @@ Started: 2026/4/11 13:47:16
 - **Learnings for future iterations:**
   - API route 遵循 NextRequest/NextResponse 模式，返回类型使用 NextResponse<T> 泛型
   - auth 相关 API 放在 src/app/api/auth/ 目录下
+---
+
+## 2026-04-11 - US-003
+- 创建了 src/lib/auth.ts，导出 signToken(payload) 和 verifyToken(token) 工具函数
+- 使用 jose 库实现 JWT 签发与验证，算法 HS256，过期时间 7 天
+- JWT secret 从环境变量 JWT_SECRET 读取，未设置时使用默认值 'ralph-dashboard-dev-secret'
+- 创建了 src/app/api/auth/login/route.ts 登录 API
+- 用户名不存在或密码错误返回 401，登录成功返回 JWT token
+- 在 package.json 中添加了 jose 依赖
+- Typecheck 通过
+- Files changed: src/lib/auth.ts, src/app/api/auth/login/route.ts, package.json, package-lock.json
+- **Learnings for future iterations:**
+  - jose 库的 SignJWT 使用链式调用：new SignJWT(payload).setProtectedHeader().setExpirationTime().sign()
+  - verifyToken 返回 null 表示无效 token，调用方无需 try-catch
+  - auth.ts 的 signToken/verifyToken 可被中间件 (US-004) 和客户端 (US-006) 复用
 ---
