@@ -21,6 +21,5 @@ playwright-report/
 test-results/
 
 # Ralph runtime files
-scripts/ralph/progress.txt
 scripts/ralph/.last-branch
 scripts/ralph/archive/

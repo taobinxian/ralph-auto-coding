@@ -17,4 +17,35 @@ Started: 2026-04-10
 - 生产模式用 npm run serve（自动恢复），开发用 npm run dev
 - instances API 同时扫描 ralph.sh 和 RalphRunner 的 claude 进程（匹配 scripts/ralph/CLAUDE.md）
 - kill API（POST /api/ralph/kill）可终止外部进程
+- init API（POST /api/ralph/init）执行 setup-ralph.sh 初始化目标项目
+- RalphInitResponse 类型定义在 src/types/index.ts
+---
+
+## 2026-04-11 - US-001
+- 实现了 Ralph 初始化 API：POST /api/ralph/init
+- 请求体 { projectPath: string }，执行 scripts/setup-ralph.sh --no-skills
+- 路径安全校验：绝对路径、无 ..、禁止系统目录（/etc /var /sys /proc /dev /private）
+- 校验目录存在、是 Git 仓库、setup-ralph.sh 存在
+- 成功返回 { success: true }，失败返回 { success: false, error: string }
+- Files changed: src/app/api/ralph/init/route.ts (new), src/types/index.ts (updated)
+- **Learnings for future iterations:**
+  - 复用 validate-path/route.ts 的路径校验模式：stat + isDirectory + join(.git) 三步验证
+  - execFileAsync 的 timeout 选项可直接控制脚本超时（30s）
+  - 错误处理中 stderr 可能为空字符串，需要 fallback 默认错误信息
+---
+
+## 2026-04-11 - US-002
+- 实现了初始化确认 Modal 与自动重新校验功能
+- 新增 4 个 state：initModalOpen、initializing、initError、initSuccess
+- 新增 canInitRalph 计算变量：当路径是有效 Git 仓库但缺少 Ralph 文件时为 true
+- 蓝色提示区域：在校验错误信息下方显示，提供"初始化 Ralph"按钮
+- Modal 复用 archiveModal 的样式模式（bg-slate-900/90 + backdrop-blur-xl + border-white/10）
+- 初始化成功后自动调用 validate(path) 重新校验，canInitRalph 变为 false，控制面板正常显示
+- 成功 toast 使用 fixed 定位 3 秒后消失
+- Files changed: src/app/page.tsx (updated)
+- **Learnings for future iterations:**
+  - canInitRalph 与 isFullyValid 互斥：isFullyValid 为 true 时 hasRalphSh/hasPrdJson 都为 true，canInitRalph 必为 false
+  - Modal 样式模式已稳定：fixed inset-0 z-50 + bg-black/60 backdrop-blur-sm 外层 + bg-slate-900/90 内层
+  - RalphInitResponse 类型已在 src/types/index.ts 中定义，前端 import 即用
+  - Toast 用 fixed top-20 right-8 z-50 不影响页面布局
 ---
