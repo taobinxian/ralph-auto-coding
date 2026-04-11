@@ -7,7 +7,7 @@ import ChatPanel from "@/components/ChatPanel";
 import FolderPicker from "@/components/FolderPicker";
 import PrdForm from "@/components/PrdForm";
 import InstanceList from "@/components/InstanceList";
-import type { ValidationResponse, TaskInfo, RalphInstance, InstancesResponse } from "@/types";
+import type { ValidationResponse, TaskInfo, RalphInstance, InstancesResponse, RalphInitResponse } from "@/types";
 
 export default function Home() {
   const [path, setPath] = useState("/Users/taobinxian/ralph-dashboard");
@@ -34,6 +34,12 @@ export default function Home() {
     currentBranch: string | null;
   }>({ open: false, type: null, lastBranch: null, currentBranch: null });
   const [archiving, setArchiving] = useState(false);
+
+  // Ralph init modal state
+  const [initModalOpen, setInitModalOpen] = useState(false);
+  const [initializing, setInitializing] = useState(false);
+  const [initError, setInitError] = useState<string | null>(null);
+  const [initSuccess, setInitSuccess] = useState(false);
 
   const [instances, setInstances] = useState<RalphInstance[]>([]);
   const [selectedInstanceId, setSelectedInstanceId] = useState<string | null>(null);
@@ -287,6 +293,7 @@ export default function Home() {
 
   const isFullyValid = result?.valid === true;
   const claudeWarning = allPathChecksPassed && !result?.checks.claudeAvailable;
+  const canInitRalph = result !== null && result.checks.exists === true && result.checks.isDirectory === true && result.checks.isGitRepo === true && (result.checks.hasRalphSh === false || result.checks.hasPrdJson === false);
 
   // Auto-create Claude session when path is validated
   useEffect(() => {
@@ -460,6 +467,24 @@ export default function Home() {
           <p className="mt-2 text-sm" style={{ color: "var(--color-warning)" }}>
             未检测到 claude CLI，请先安装 Claude Code
           </p>
+        )}
+
+        {/* Ralph init prompt */}
+        {canInitRalph && (
+          <div className="bg-blue-500/10 border border-blue-500/20 rounded-lg p-3 mt-2">
+            <div className="flex items-center justify-between">
+              <span className="text-sm" style={{ color: "var(--color-text-secondary)" }}>
+                该项目是有效的 Git 仓库，但尚未安装 Ralph 运行环境。
+              </span>
+              <button
+                className="rounded-lg px-4 py-1.5 text-sm font-medium text-white"
+                style={{ background: "linear-gradient(135deg, var(--color-accent), #2563eb)" }}
+                onClick={() => setInitModalOpen(true)}
+              >
+                初始化 Ralph
+              </button>
+            </div>
+          </div>
         )}
 
         {/* Control Section */}
@@ -676,6 +701,74 @@ export default function Home() {
         onGenerate={handlePrdGenerate}
         defaultProjectName={path ? path.split("/").filter(Boolean).pop() || "" : ""}
       />
+
+      {/* Init Success Toast */}
+      {initSuccess && (
+        <div
+          className="fixed top-20 right-8 z-50 rounded-lg px-4 py-2 text-sm font-medium text-white shadow-lg"
+          style={{ background: "var(--color-success)" }}
+        >
+          ✓ Ralph 初始化完成
+        </div>
+      )}
+
+      {/* Ralph Init Confirmation Modal */}
+      {initModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+          <div className="mx-4 w-full max-w-md rounded-2xl p-6 shadow-2xl bg-slate-900/90 backdrop-blur-xl border border-white/10">
+            <h3 className="text-lg font-semibold" style={{ color: "var(--color-text-primary)" }}>初始化 Ralph</h3>
+            <p className="text-sm mb-1" style={{ color: "var(--color-text-secondary)" }}>
+              该项目尚未安装 Ralph 运行环境，是否立即初始化？
+            </p>
+            <p className="text-xs mb-4" style={{ color: "var(--color-text-muted)" }}>
+              将安装 ralph.sh、CLAUDE.md、prd.json.example 到 scripts/ralph/ 目录
+            </p>
+            {initError !== null && (
+              <p className="text-sm text-red-400 mb-3">{initError}</p>
+            )}
+            <div className="flex justify-end gap-3">
+              <button
+                onClick={() => { setInitModalOpen(false); setInitError(null); }}
+                className="rounded-lg border px-4 py-2 text-sm font-medium bg-white/10 border-white/20 hover:bg-white/15 transition-colors"
+                style={{ color: "var(--color-text-secondary)" }}
+              >
+                取消
+              </button>
+              <button
+                onClick={async () => {
+                  setInitializing(true);
+                  setInitError(null);
+                  try {
+                    const res = await fetch("/api/ralph/init", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ projectPath: path }),
+                    });
+                    const data: RalphInitResponse = await res.json();
+                    if (data.success) {
+                      setInitModalOpen(false);
+                      setInitSuccess(true);
+                      validate(path);
+                      setTimeout(() => setInitSuccess(false), 3000);
+                    } else {
+                      setInitError(data.error || "初始化失败");
+                    }
+                  } catch {
+                    setInitError("网络错误，请重试");
+                  } finally {
+                    setInitializing(false);
+                  }
+                }}
+                disabled={initializing}
+                className="rounded-lg px-4 py-2 text-sm font-medium text-white disabled:opacity-50 transition-all hover:brightness-110"
+                style={{ background: "linear-gradient(135deg, var(--color-accent), #2563eb)" }}
+              >
+                {initializing ? "初始化中..." : "初始化"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Archive Confirmation Modal */}
       {archiveModal.open && (
