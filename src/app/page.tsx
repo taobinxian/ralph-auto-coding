@@ -757,15 +757,17 @@ export default function Home() {
               </button>
             </div>
             <div className="flex-1 min-h-0 rounded-xl border border-white/10 shadow-inner shadow-black/20 overflow-hidden" data-testid="content-container">
-            {activeTab === "terminal" ? (
-              selectedInstance?.source === "external" ? (
+            {/* Keep all tabs mounted, toggle visibility with display */}
+            <div className={activeTab === "terminal" ? "h-full" : "hidden"}>
+              {selectedInstance?.source === "external" ? (
                 <div className="flex flex-1 items-center justify-center h-full bg-[#1e1e1e]">
                   <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>外部启动的 Ralph 实例，不支持查看终端输出</p>
                 </div>
               ) : (
                 <TerminalOutput taskId={terminalTaskId} />
-              )
-            ) : activeTab === "chat" ? (
+              )}
+            </div>
+            <div className={activeTab === "chat" ? "h-full" : "hidden"}>
               <ChatPanel
                 sessionId={claudeSessionId}
                 projectPath={path}
@@ -776,7 +778,8 @@ export default function Home() {
                   setClaudeSessionId(newSessionId);
                 }}
               />
-            ) : (
+            </div>
+            <div className={activeTab === "files" ? "h-full" : "hidden"}>
               <div className="flex h-full">
                 <div className={viewingFile ? "w-64 shrink-0 border-r border-white/10 overflow-hidden" : "w-full"}>
                   <FileTree projectPath={path} onFileSelect={(f) => setViewingFile(f)} />
@@ -787,7 +790,7 @@ export default function Home() {
                   </div>
                 )}
               </div>
-            )}
+            </div>
             </div>
           </div>
         </div>
