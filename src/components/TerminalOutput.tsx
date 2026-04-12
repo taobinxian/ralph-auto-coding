@@ -137,16 +137,34 @@ export default function TerminalOutput({ taskId }: { taskId: string | null }) {
   const wsRef = useRef<WebSocket | null>(null);
   const prevTaskIdRef = useRef<string | null>(null);
 
-  // Auto-scroll logic
+  // Auto-scroll: use wheel event to detect user scrolling up
+  const userScrolledUpRef = useRef(false);
+
+  const handleWheel = useCallback((e: WheelEvent) => {
+    if (e.deltaY < 0) {
+      userScrolledUpRef.current = true;
+    }
+  }, []);
+
   const handleScroll = useCallback(() => {
+    if (!userScrolledUpRef.current) return;
     const el = containerRef.current;
     if (!el) return;
-    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 30;
-    autoScrollRef.current = atBottom;
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    if (atBottom) {
+      userScrolledUpRef.current = false;
+    }
   }, []);
 
   useEffect(() => {
-    if (autoScrollRef.current && containerRef.current) {
+    const el = containerRef.current;
+    if (!el) return;
+    el.addEventListener("wheel", handleWheel, { passive: true });
+    return () => el.removeEventListener("wheel", handleWheel);
+  }, [handleWheel]);
+
+  useEffect(() => {
+    if (!userScrolledUpRef.current && containerRef.current) {
       containerRef.current.scrollTop = containerRef.current.scrollHeight;
     }
   }, [items, currentBlocks]);
@@ -338,7 +356,7 @@ export default function TerminalOutput({ taskId }: { taskId: string | null }) {
       setCurrentBlocks([]);
       setIsStreaming(false);
       setExitCode(null);
-      autoScrollRef.current = true;
+      userScrolledUpRef.current = false;
     }
 
     if (wsRef.current) {

@@ -233,6 +233,8 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
   const [sending, setSending] = useState(false);
   const [streaming, setStreaming] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
+  const autoScrollRef = useRef(true);
   const wsRef = useRef<WebSocket | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -313,14 +315,41 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
     };
   }, [streaming]);
 
-  // Auto-scroll to bottom
-  const scrollToBottom = useCallback(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  // Auto-scroll: use wheel event to detect user scrolling up
+  const userScrolledUpRef = useRef(false);
+
+  // Wheel up = user wants to read history, stop auto-scroll
+  const handleWheel = useCallback((e: WheelEvent) => {
+    if (e.deltaY < 0) {
+      // Scrolling up
+      userScrolledUpRef.current = true;
+    }
   }, []);
 
+  // Re-enable auto-scroll when user scrolls back to bottom
+  const handleScroll = useCallback(() => {
+    if (!userScrolledUpRef.current) return;
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    if (atBottom) {
+      userScrolledUpRef.current = false;
+    }
+  }, []);
+
+  // Attach wheel listener (passive)
   useEffect(() => {
-    scrollToBottom();
-  }, [messages, chatBlocks, scrollToBottom]);
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    el.addEventListener("wheel", handleWheel, { passive: true });
+    return () => el.removeEventListener("wheel", handleWheel);
+  }, [handleWheel]);
+
+  useEffect(() => {
+    if (!userScrolledUpRef.current) {
+      messagesEndRef.current?.scrollIntoView({ behavior: "instant" });
+    }
+  }, [messages, chatBlocks]);
 
   // Load message history when sessionId changes
   useEffect(() => {
@@ -695,7 +724,7 @@ export default function ChatPanel({ sessionId, projectPath, pendingMessage, onPe
       </div>
 
       {/* Messages area */}
-      <div className="flex-1 overflow-y-auto bg-[#0d1117] p-0" style={{ minHeight: "400px" }}>
+      <div ref={messagesContainerRef} onScroll={handleScroll} className="flex-1 overflow-y-auto bg-[#0d1117] p-0" style={{ minHeight: "400px" }}>
         {!sessionId && (
           <p className="text-gray-500 text-sm p-4">请先选择项目路径并校验通过，将自动创建 Claude 会话。</p>
         )}

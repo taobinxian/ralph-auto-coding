@@ -304,7 +304,11 @@ export default function Home() {
   const selectedInstance = instances.find((i) => i.instanceId === selectedInstanceId) ?? null;
   const progressPath = selectedInstance?.projectPath || path;
   const terminalTaskId =
-    selectedInstance?.source === "dashboard" ? selectedInstance.instanceId : null;
+    selectedInstance?.source === "dashboard"
+      ? selectedInstance.instanceId
+      : runningTask?.status === "running"
+        ? runningTask.taskId
+        : null;
 
   const allPathChecksPassed = result !== null && !result.error && result.checks.exists &&
     result.checks.isDirectory && result.checks.isGitRepo &&
