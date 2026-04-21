@@ -1,101 +1,30 @@
 # Ralph Progress Log
-Started: 2026/4/11 13:47:16
+Started: 2026-04-11
 ---
 
 ## Codebase Patterns
-- 类型定义集中在 src/types/index.ts，按功能分组添加
-- 使用 @/* 路径别名导入（如 `@/types`、`@/lib/user-store`）
-- 项目数据文件放在根目录 data/ 下，已加入 .gitignore
-- API route 使用 NextRequest/NextResponse，返回类型 NextResponse<T>
-- auth 相关 API 统一放在 src/app/api/auth/ 目录下
-- JWT 工具函数在 src/lib/auth.ts（signToken, verifyToken），使用 jose 库 + HS256
-- 页面样式使用 CSS 自定义属性（--color-*），不用 Tailwind 硬编码颜色
-
+- 项目使用 src/ 目录结构：src/app/、src/components/、src/lib/、src/types/
+- TypeScript 路径别名：@/* → src/*
+- 自定义服务器：src/server.ts（HTTP + WebSocket 共存）
+- 单例模式通过 globalThis 实现（ProcessManager、ClaudeSessionManager）
+- ProcessManager 使用 RalphRunner 实例替代 ralph.sh spawn
+- WsMessage type：stream-event | iteration-start | iteration-end | progress-update | stdout | stderr | exit | replay
+- chat/ 子组件：ThinkingBlock、ToolCallBlock、ToolResultBlock、DiffView、CollapsibleIterationSection
+- TerminalOutput 按迭代分组渲染，已完成迭代用 CollapsibleIterationSection 包装默认收起
+- expandedIterations: Set<number> 管理展开状态，新迭代到来自动收起上一个
+- 全局设计系统 CSS 变量在 globals.css :root，字体 Outfit + JetBrains Mono
+- 用户认证：JWT (HS256) + scrypt 密码哈希 + data/users.json 存储
+- 生产模式用 npm run serve（自动恢复），开发用 npm run dev
+- 终端折叠容器适合同时支持 defaultExpanded 和受控 expanded/onToggle；动态内容的高度动画用 ResizeObserver + max-height 更稳定
 ---
 
-## 2026-04-11 - US-001
-- 实现了用户数据模型（User, LoginRequest, LoginResponse, RegisterRequest, RegisterResponse 类型）
-- 创建了 src/lib/user-store.ts，基于 JSON 文件存储用户数据（data/users.json）
-- 导出 getUsers、getUserByUsername、createUser 三个异步函数
-- 密码哈希使用 crypto.scryptSync + 随机 salt，额外导出 hashPassword/verifyPassword 供后续 API 使用
-- data/ 已添加到 .gitignore
-- Files changed: src/types/index.ts, src/lib/user-store.ts, .gitignore
+## 2026-04-21 10:37:51 CST - US-001
+- 完成了 `src/components/chat/CollapsibleIterationSection.tsx`，支持迭代摘要栏点击展开/收起、成功/失败/进行中状态展示，以及受控/非受控两种展开模式
+- 调整了摘要栏布局，使其在收起状态保持单行信息：迭代编号、Story ID、标题、状态图标，右侧显示折叠箭头
+- 使用 `ResizeObserver` + `max-height`/`opacity` 过渡实现 300ms 动画，避免内容高度变化时折叠动画失真
+- Files changed: src/components/chat/CollapsibleIterationSection.tsx, scripts/ralph/prd.json, scripts/ralph/progress.txt
 - **Learnings for future iterations:**
-  - user-store 额外导出了 hashPassword 和 verifyPassword，登录 API (US-003) 可直接使用
-  - 文件存储无并发保护，当前规模足够但不适合高并发场景
----
-
-## 2026-04-11 - US-002
-- 创建了 src/app/api/auth/register/route.ts 注册 API
-- 导出 POST handler，接收 { username, password } JSON 请求体
-- 用户名校验：正则 /^[a-zA-Z0-9_]{3,20}$/，不符合返回 400
-- 密码校验：长度至少 6 字符，不符合返回 400
-- 用户名重复返回 409
-- 注册成功调用 createUser 并返回 201
-- Typecheck 通过
-- Files changed: src/app/api/auth/register/route.ts, scripts/ralph/prd.json, scripts/ralph/progress.txt
-- **Learnings for future iterations:**
-  - API route 遵循 NextRequest/NextResponse 模式，返回类型使用 NextResponse<T> 泛型
-  - auth 相关 API 放在 src/app/api/auth/ 目录下
----
-
-## 2026-04-11 - US-003
-- 创建了 src/lib/auth.ts，导出 signToken(payload) 和 verifyToken(token) 工具函数
-- 使用 jose 库实现 JWT 签发与验证，算法 HS256，过期时间 7 天
-- JWT secret 从环境变量 JWT_SECRET 读取，未设置时使用默认值 'ralph-dashboard-dev-secret'
-- 创建了 src/app/api/auth/login/route.ts 登录 API
-- 用户名不存在或密码错误返回 401，登录成功返回 JWT token
-- 在 package.json 中添加了 jose 依赖
-- Typecheck 通过
-- Files changed: src/lib/auth.ts, src/app/api/auth/login/route.ts, package.json, package-lock.json
-- **Learnings for future iterations:**
-  - jose 库的 SignJWT 使用链式调用：new SignJWT(payload).setProtectedHeader().setExpirationTime().sign()
-  - verifyToken 返回 null 表示无效 token，调用方无需 try-catch
-  - auth.ts 的 signToken/verifyToken 可被中间件 (US-004) 和客户端 (US-006) 复用
----
-
-## 2026-04-11 - US-004
-- 创建了 src/middleware.ts，使用 Next.js Middleware 拦截受保护路由
-- 中间件排除路径：/api/auth/login、/api/auth/register、/login、/_next/、/favicon.ico
-- 从 Cookie（名为 'token'）或 Authorization header（Bearer token）读取 token
-- token 无效或缺失时：API 路由返回 401 JSON；页面路由重定向到 /login
-- token 有效时注入 x-user-id 和 x-user-name 到 request headers
-- 使用 config.matcher 正则排除公开路径
-- Typecheck 通过
-- Files changed: src/middleware.ts, scripts/ralph/prd.json, scripts/ralph/progress.txt
-- **Learnings for future iterations:**
-  - Next.js Middleware 使用 export const config = { matcher } 配置路径匹配，支持正则负向前瞻
-  - middleware 中可通过 NextResponse.next({ request: { headers } }) 注入自定义 headers
-  - verifyToken 在 Edge Runtime 中可直接使用（jose 库兼容 Edge）
----
-
-## 2026-04-11 - US-005
-- 创建了 src/app/login/page.tsx 登录页面
-- 页面居中显示登录表单卡片，使用项目 CSS 自定义属性保持深色主题一致性
-- 支持登录/注册两种模式切换，注册模式增加确认密码输入框
-- 登录成功后将 JWT token 存入 Cookie（path=/，maxAge=7天）并跳转到 /
-- 注册成功后自动切换到登录模式并显示"注册成功，请登录"提示
-- 错误信息以红色文字显示在表单下方，loading 状态按钮显示"登录中..."/"注册中..."
-- 代码审查后修复：username trim、focus outline、autocomplete 属性、label htmlFor 关联
-- Typecheck 通过
-- Files changed: src/app/login/page.tsx, scripts/ralph/prd.json, scripts/ralph/progress.txt
-- **Learnings for future iterations:**
-  - 项目使用 CSS 自定义属性（--color-*）做主题，不要用 Tailwind 硬编码颜色类
-  - 表单输入框应添加 autocomplete 属性以配合密码管理器，以及 htmlFor/id 关联 label
-  - focus 样式用 `focus:outline-2 focus:outline-offset-1` + `outlineColor` 内联比 focus:ring 更简洁
-  - Cookie 设置：`document.cookie = \`token=\${token}; path=/; max-age=604800\``
----
-
-## 2026-04-11 - US-006
-- 创建了 src/lib/client-auth.ts，导出 getTokenPayload() 函数
-- 使用 atob 解码 JWT payload 部分获取用户名，不验证签名（安全验证由服务端中间件负责）
-- 在 src/app/page.tsx header 右侧添加当前用户名显示和登出按钮
-- 登出按钮清除 token Cookie（max-age=0）并重定向到 /login
-- 样式与现有深色主题一致，使用 CSS 自定义属性
-- Typecheck 通过
-- Files changed: src/lib/client-auth.ts, src/app/page.tsx, scripts/ralph/prd.json, scripts/ralph/progress.txt
-- **Learnings for future iterations:**
-  - 客户端解码 JWT 只需 atob(token.split('.')[1])，无需引入额外库
-  - 清除 Cookie 用 max-age=0：`document.cookie = "token=; path=/; max-age=0"`
-  - header 区域用 flex + gap 组织多个右侧元素（运行状态 + 用户信息）
+  - Terminal 区块如果既要支持默认展开，又要支持父组件接管状态，最好同时暴露 `defaultExpanded` 和 `expanded/onToggle`
+  - 对流式增长的内容做折叠动画时，`max-height: none` 不会平滑过渡，使用测量后的像素高度更可靠
+  - 当前仓库的 `npm run lint` 会进入 Next.js ESLint 初始化交互，后续若要把 lint 纳入自动检查，需要先补齐 ESLint 配置
 ---
