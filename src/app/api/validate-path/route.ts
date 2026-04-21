@@ -1,11 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import type { ValidationChecks, ValidationResponse } from "@/types";
-
-const execFileAsync = promisify(execFile);
+import { readPrdCli, whichCli, installHint, isCodexDisabled } from "@/lib/cli-detect";
 
 async function pathExists(p: string): Promise<boolean> {
   try {
@@ -20,15 +17,6 @@ async function isDirectory(p: string): Promise<boolean> {
   try {
     const s = await stat(p);
     return s.isDirectory();
-  } catch {
-    return false;
-  }
-}
-
-async function isClaudeAvailable(): Promise<boolean> {
-  try {
-    await execFileAsync("which", ["claude"]);
-    return true;
   } catch {
     return false;
   }
@@ -76,7 +64,9 @@ export async function POST(request: NextRequest): Promise<NextResponse<Validatio
     isGitRepo: false,
     hasRalphSh: false,
     hasPrdJson: false,
-    claudeAvailable: false,
+    cliName: "claude",
+    cliAvailable: false,
+    cliExplicit: false,
   };
 
   // 1. Path exists
@@ -122,14 +112,33 @@ export async function POST(request: NextRequest): Promise<NextResponse<Validatio
   // 5. Has prd.json (optional - user creates via "生成 PRD")
   checks.hasPrdJson = await pathExists(join(path, "scripts", "ralph", "prd.json"));
 
-  // 6. Claude CLI available
-  checks.claudeAvailable = await isClaudeAvailable();
+  // 6. Determine CLI and check availability
+  const cliInfo = await readPrdCli(path);
+  checks.cliName = cliInfo.cliName;
+  checks.cliExplicit = cliInfo.explicit;
+  if (cliInfo.invalidCli) checks.cliConfigError = cliInfo.invalidCli;
+  if (cliInfo.cliName === "codex" && isCodexDisabled()) {
+    checks.cliConfigError =
+      "codex CLI is disabled via RALPH_DISABLE_CODEX env var — switch prd.json cli to 'claude' to continue";
+  }
+  checks.cliAvailable = await whichCli(checks.cliName);
 
   // prd.json is NOT required for validation - user can create it after initialization
-  const valid = checks.exists && checks.isDirectory && checks.isGitRepo &&
-    checks.hasRalphSh && checks.claudeAvailable;
+  const valid =
+    checks.exists &&
+    checks.isDirectory &&
+    checks.isGitRepo &&
+    checks.hasRalphSh &&
+    checks.cliAvailable &&
+    !checks.cliConfigError;
 
-  return NextResponse.json({ valid, checks });
+  const error = checks.cliConfigError
+    ? checks.cliConfigError
+    : !checks.cliAvailable
+    ? installHint(checks.cliName)
+    : undefined;
+
+  return NextResponse.json({ valid, checks, ...(error ? { error } : {}) });
 }
 
 function falseChecks(): ValidationChecks {
@@ -139,6 +148,8 @@ function falseChecks(): ValidationChecks {
     isGitRepo: false,
     hasRalphSh: false,
     hasPrdJson: false,
-    claudeAvailable: false,
+    cliName: "claude",
+    cliAvailable: false,
+    cliExplicit: false,
   };
 }

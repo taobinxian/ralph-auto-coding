@@ -3,6 +3,8 @@
 // 将 Claude CLI 的 stream-json 原始事件转换为可渲染的 ChatBlock 数组
 // ============================================================
 
+import type { BlockInit, RalphEvent } from "@/lib/cli-providers/types";
+
 // --------------- Types ---------------
 
 export interface ThinkingBlock {
@@ -175,6 +177,71 @@ export function parseToolResult(blocks: ChatBlock[], data: Record<string, unknow
   });
 
   return next;
+}
+
+// --------------- RalphEvent adapter ---------------
+
+function claudeBlockFromInit(init: BlockInit): Record<string, unknown> {
+  switch (init.type) {
+    case "text":
+      return { type: "text", text: init.text };
+    case "thinking":
+      return { type: "thinking", thinking: init.thinking };
+    case "tool_use":
+      return { type: "tool_use", id: init.id, name: init.name, input: init.input };
+  }
+}
+
+/**
+ * applyBlockEvent — 消费 RalphEvent 更新 ChatBlock 数组。
+ *
+ * 仅处理 block_* / tool_result（与 ChatBlock 状态直接相关的 kind），
+ * 其它 kind（message_start / result / raw）不改 blocks，调用方另行处理。
+ */
+export function applyBlockEvent(
+  blocks: ChatBlock[],
+  event: RalphEvent,
+  messageOffset: number = 0,
+): ChatBlock[] {
+  switch (event.kind) {
+    case "block_start":
+      return parseStreamEvent(
+        blocks,
+        {
+          type: "content_block_start",
+          index: event.index,
+          content_block: claudeBlockFromInit(event.block),
+        },
+        messageOffset,
+      );
+    case "block_delta":
+      return parseStreamEvent(
+        blocks,
+        {
+          type: "content_block_delta",
+          index: event.index,
+          delta: event.delta as unknown as Record<string, unknown>,
+        },
+        messageOffset,
+      );
+    case "block_stop":
+      return parseStreamEvent(
+        blocks,
+        {
+          type: "content_block_stop",
+          index: event.index,
+        },
+        messageOffset,
+      );
+    case "tool_result":
+      return parseToolResult(blocks, {
+        tool_use_id: event.toolUseId,
+        content: event.content as unknown as string | unknown[],
+        is_error: event.isError,
+      });
+    default:
+      return blocks;
+  }
 }
 
 // --------------- Stats ---------------

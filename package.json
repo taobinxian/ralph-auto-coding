@@ -8,7 +8,8 @@
     "start": "NODE_ENV=production tsx src/server.ts",
     "serve": "bash scripts/start-dashboard.sh",
     "lint": "next lint",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:providers": "node --import tsx --test src/lib/cli-providers/*.test.ts src/lib/ralph-runner.test.ts src/lib/cli-detect.test.ts src/app/api/validate-path/route.test.ts"
   },
   "dependencies": {
     "@types/react-syntax-highlighter": "^15.5.13",

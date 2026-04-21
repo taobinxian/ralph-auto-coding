@@ -12,6 +12,7 @@ interface ToolCallBlockProps {
 
 const TOOL_COLORS: Record<string, string> = {
   Bash: "text-green-400",
+  shell: "text-green-400",
   Read: "text-blue-400",
   Edit: "text-yellow-400",
   Write: "text-purple-400",
@@ -21,6 +22,7 @@ const TOOL_COLORS: Record<string, string> = {
 
 const TOOL_ICONS: Record<string, string> = {
   Bash: "⚡",
+  shell: "⚡",
   Read: "📄",
   Edit: "✏️",
   Write: "📝",
@@ -52,6 +54,7 @@ function getSummary(toolName: string, input: string, _isComplete: boolean): stri
 function extractSummary(toolName: string, parsed: Record<string, unknown>): string {
   switch (toolName) {
     case "Bash":
+    case "shell":
       return truncate(String(parsed.command ?? parsed.description ?? ""), 80);
     case "Read":
       return String(parsed.file_path ?? "");
@@ -80,6 +83,7 @@ function extractFromPartial(toolName: string, input: string): string {
   // During streaming it may be incomplete: {"comma or {"command": "git st
   const fieldMap: Record<string, string[]> = {
     Bash: ["command", "description"],
+    shell: ["command", "description"],
     Read: ["file_path"],
     Edit: ["file_path"],
     Write: ["file_path", "content"],

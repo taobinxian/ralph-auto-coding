@@ -1,11 +1,13 @@
 // ============================================================
 // ralph-runner.ts — Node.js iteration engine replacing ralph.sh
-// Spawns claude CLI in a loop, one iteration per user story
+// Spawns a CLI provider (claude / codex / ...) in a loop, one iteration per user story
 // ============================================================
 
-import { spawn, ChildProcess } from "node:child_process";
+import { spawn as realSpawn, type ChildProcess, type SpawnOptions } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import type { CliProvider, ProviderName, RalphEvent } from "./cli-providers/types";
+import { consumeProviderStream } from "./cli-providers/stream-consumer";
 
 // --------------- Types ---------------
 
@@ -21,6 +23,7 @@ export interface RalphPrd {
   description: string;
   branchName: string;
   userStories: RalphStory[];
+  cli?: ProviderName;
 }
 
 export interface RalphProgress {
@@ -33,10 +36,22 @@ export interface RalphProgress {
 
 export interface RalphRunnerCallbacks {
   onIterationStart?: (iteration: number, storyId: string, storyTitle: string) => void;
-  onStreamEvent?: (event: Record<string, unknown>) => void;
+  onStreamEvent?: (event: RalphEvent) => void;
   onIterationEnd?: (iteration: number, success: boolean) => void;
   onComplete?: (allDone: boolean) => void;
   onProgressUpdate?: (progress: RalphProgress) => void;
+}
+
+export type SpawnFn = (
+  command: string,
+  args: readonly string[],
+  options: SpawnOptions,
+) => ChildProcess;
+
+export interface RalphRunnerOptions extends RalphRunnerCallbacks {
+  provider: CliProvider;
+  /** Injectable spawn for testing. Defaults to node:child_process.spawn. */
+  spawnFn?: SpawnFn;
 }
 
 // --------------- Runner ---------------
@@ -48,9 +63,19 @@ export class RalphRunner {
   private stopped = false;
   private currentProcess: ChildProcess | null = null;
   private callbacks: RalphRunnerCallbacks;
+  private provider: CliProvider;
+  private spawnFn: SpawnFn;
 
-  constructor(callbacks: RalphRunnerCallbacks = {}) {
-    this.callbacks = callbacks;
+  constructor(options: RalphRunnerOptions) {
+    this.provider = options.provider;
+    this.spawnFn = options.spawnFn ?? realSpawn;
+    this.callbacks = {
+      onIterationStart: options.onIterationStart,
+      onStreamEvent: options.onStreamEvent,
+      onIterationEnd: options.onIterationEnd,
+      onComplete: options.onComplete,
+      onProgressUpdate: options.onProgressUpdate,
+    };
   }
 
   async start(projectPath: string, maxIterations: number): Promise<void> {
@@ -59,7 +84,6 @@ export class RalphRunner {
     for (let iteration = 1; iteration <= maxIterations; iteration++) {
       if (this.stopped) break;
 
-      // 1. Read prd.json to find next story
       const prd = await this.readPrd(projectPath);
       if (!prd) {
         this.callbacks.onComplete?.(false);
@@ -68,42 +92,34 @@ export class RalphRunner {
 
       const nextStory = this.findNextStory(prd);
       if (!nextStory) {
-        // All stories done
-        this.emitProgress(prd, projectPath);
+        this.emitProgress(prd);
         this.callbacks.onComplete?.(true);
         return;
       }
 
-      // 2. Notify iteration start
       this.callbacks.onIterationStart?.(iteration, nextStory.id, nextStory.title);
 
-      // 3. Spawn claude and wait for completion
-      const success = await this.runClaude(projectPath);
+      const success = await this.runCli(projectPath);
 
       if (this.stopped) break;
 
-      // 4. Re-read prd.json to check progress
       const updatedPrd = await this.readPrd(projectPath);
 
-      // 5. Determine if the story was completed
       let storyCompleted = false;
       if (updatedPrd) {
         const story = updatedPrd.userStories.find((s) => s.id === nextStory.id);
         storyCompleted = story?.passes === true;
-        this.emitProgress(updatedPrd, projectPath);
+        this.emitProgress(updatedPrd);
       }
 
-      // 6. Notify iteration end
       this.callbacks.onIterationEnd?.(iteration, success && storyCompleted);
 
-      // 7. Check if all done
       if (updatedPrd && this.allStoriesDone(updatedPrd)) {
         this.callbacks.onComplete?.(true);
         return;
       }
     }
 
-    // Reached max iterations
     if (!this.stopped) {
       this.callbacks.onComplete?.(false);
     }
@@ -113,7 +129,6 @@ export class RalphRunner {
     this.stopped = true;
     if (this.currentProcess) {
       try {
-        // Kill the entire process group
         if (this.currentProcess.pid) {
           process.kill(-this.currentProcess.pid, "SIGTERM");
         }
@@ -121,7 +136,7 @@ export class RalphRunner {
         try {
           this.currentProcess.kill("SIGTERM");
         } catch {
-          // Process may have already exited
+          // already exited
         }
       }
       this.currentProcess = null;
@@ -151,7 +166,7 @@ export class RalphRunner {
     return prd.userStories.every((s) => s.passes);
   }
 
-  private emitProgress(prd: RalphPrd, projectPath: string): void {
+  private emitProgress(prd: RalphPrd): void {
     const progress: RalphProgress = {
       project: prd.project,
       description: prd.description,
@@ -166,69 +181,52 @@ export class RalphRunner {
     this.callbacks.onProgressUpdate?.(progress);
   }
 
-  private runClaude(projectPath: string): Promise<boolean> {
+  private runCli(projectPath: string): Promise<boolean> {
     return new Promise<boolean>((resolve) => {
       if (this.stopped) {
         resolve(false);
         return;
       }
 
-      const child = spawn(
-        "claude",
-        [
-          "-p",
-          RALPH_PROMPT,
-          "--output-format",
-          "stream-json",
-          "--verbose",
-          "--include-partial-messages",
-          "--dangerously-skip-permissions",
-        ],
-        {
-          cwd: projectPath,
-          detached: true,
-          stdio: ["ignore", "pipe", "pipe"],
-        }
-      );
+      // Reset per-iteration provider state (e.g. Codex block-index allocator).
+      this.provider.reset?.();
+
+      const runOpts = { cwd: projectPath, skipPermissions: true };
+      const args = this.provider.buildArgs(RALPH_PROMPT, runOpts);
+      const spawnOpts = this.provider.buildSpawnOptions(runOpts);
+
+      let child: ChildProcess;
+      try {
+        child = this.spawnFn(this.provider.binary, args, spawnOpts);
+      } catch {
+        resolve(false);
+        return;
+      }
 
       this.currentProcess = child;
 
-      let stdoutRemainder = "";
-
-      child.stdout?.on("data", (data: Buffer) => {
-        const text = stdoutRemainder + data.toString();
-        const lines = text.split("\n");
-        // Last element may be incomplete — save for next chunk
-        stdoutRemainder = lines.pop() ?? "";
-
-        for (const line of lines) {
-          if (!line.trim()) continue;
-          try {
-            const json = JSON.parse(line);
-            this.handleStreamLine(json);
-          } catch {
-            // Not valid JSON — ignore
-          }
-        }
-      });
+      const consumePromise = child.stdout
+        ? consumeProviderStream(child.stdout, this.provider, (event) => {
+            this.callbacks.onStreamEvent?.(event);
+          })
+        : Promise.resolve({ turnEnd: null as "success" | "error" | null, eventsEmitted: 0 });
 
       child.stderr?.on("data", () => {
-        // stderr is ignored for structured output
+        // stderr ignored for structured output
       });
 
-      child.on("close", (code) => {
-        // Flush any remaining stdout
-        if (stdoutRemainder.trim()) {
-          try {
-            const json = JSON.parse(stdoutRemainder);
-            this.handleStreamLine(json);
-          } catch {
-            // ignore
-          }
+      child.on("close", async () => {
+        let turnEnd: "success" | "error" | null = null;
+        try {
+          const result = await consumePromise;
+          turnEnd = result.turnEnd;
+        } catch {
+          turnEnd = "error";
         }
-        stdoutRemainder = "";
         this.currentProcess = null;
-        resolve(code === 0);
+        // Turn-end signal is authoritative (per block-oriented design):
+        // 'success' → true; 'error' or null (abnormal) → false
+        resolve(turnEnd === "success");
       });
 
       child.on("error", () => {
@@ -236,33 +234,5 @@ export class RalphRunner {
         resolve(false);
       });
     });
-  }
-
-  private handleStreamLine(json: Record<string, unknown>): void {
-    const type = json.type as string | undefined;
-    if (!type) return;
-
-    if (type === "stream_event") {
-      const event = json.event as Record<string, unknown> | undefined;
-      if (event) {
-        this.callbacks.onStreamEvent?.(event);
-      }
-    }
-    // Forward tool results from "user" type events
-    if (type === "user") {
-      this.callbacks.onStreamEvent?.({
-        type: "tool_result_event",
-        ...json,
-      });
-    }
-    // result events and other types are consumed internally
-    // but we still forward the raw event for observability
-    if (type === "result") {
-      // Forward as a synthetic stream event so the frontend can display stats
-      this.callbacks.onStreamEvent?.({
-        type: "ralph_result",
-        ...json,
-      });
-    }
   }
 }

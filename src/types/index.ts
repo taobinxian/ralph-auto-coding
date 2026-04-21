@@ -1,10 +1,29 @@
+import type { RalphEvent } from "@/lib/cli-providers/types";
+
+export type {
+  RalphEvent,
+  BlockInit,
+  BlockDelta,
+  ToolResultContent,
+  ProviderName,
+  CliProvider,
+  CliRunOpts,
+} from "@/lib/cli-providers/types";
+
 export interface ValidationChecks {
   exists: boolean;
   isDirectory: boolean;
   isGitRepo: boolean;
   hasRalphSh: boolean;
   hasPrdJson: boolean;
-  claudeAvailable: boolean;
+  /** The selected CLI for this project ('claude' | 'codex'). Defaults to 'claude'. */
+  cliName: "claude" | "codex";
+  /** Whether the selected CLI binary is locatable on PATH. */
+  cliAvailable: boolean;
+  /** True if prd.json explicitly set `cli`, false if we defaulted. */
+  cliExplicit: boolean;
+  /** Error message when prd.json has an illegal `cli` value (falls back to claude). */
+  cliConfigError?: string;
 }
 
 export interface ValidationResponse {
@@ -27,7 +46,7 @@ export interface WsMessage {
   timestamp: number;
   code?: number;
   lines?: string[];
-  event?: Record<string, unknown>;
+  event?: RalphEvent;
   iteration?: number;
   storyId?: string;
   storyTitle?: string;
