@@ -32,6 +32,7 @@ export default function Home() {
   const [runningTask, setRunningTask] = useState<TaskInfo | null>(null);
   const [starting, setStarting] = useState(false);
   const [stopping, setStopping] = useState(false);
+  const [cliSwitching, setCliSwitching] = useState(false);
 
   // Archive confirmation modal state
   const [archiveModal, setArchiveModal] = useState<{
@@ -88,7 +89,9 @@ export default function Home() {
           isGitRepo: false,
           hasRalphSh: false,
           hasPrdJson: false,
-          claudeAvailable: false,
+          cliName: "claude",
+          cliAvailable: false,
+          cliExplicit: false,
         },
         error: "网络错误，无法连接到服务器",
       });
@@ -315,7 +318,9 @@ export default function Home() {
     result.checks.hasRalphSh;
 
   const isFullyValid = result?.valid === true;
-  const claudeWarning = allPathChecksPassed && !result?.checks.claudeAvailable;
+  const cliWarning = allPathChecksPassed && !result?.checks.cliAvailable;
+  const cliName = result?.checks.cliName ?? "claude";
+  const cliIsDefault = result ? !result.checks.cliExplicit : true;
   const noPrdJson = isFullyValid && !result?.checks.hasPrdJson;
   const canInitRalph = result !== null && result.checks.exists === true && result.checks.isDirectory === true && result.checks.isGitRepo === true && result.checks.hasRalphSh === false;
   const canInitGit = result !== null && result.checks.exists === true && result.checks.isDirectory === true && result.checks.isGitRepo === false;
@@ -478,7 +483,7 @@ export default function Home() {
                 </svg>
               </div>
             )}
-            {!validating && allPathChecksPassed && claudeWarning && (
+            {!validating && allPathChecksPassed && cliWarning && (
               <div className="absolute right-3 top-1/2 -translate-y-1/2">
                 <svg className="h-5 w-5 text-yellow-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -508,11 +513,68 @@ export default function Home() {
           <p className="mt-2 text-sm" style={{ color: "var(--color-danger)" }}>{result.error}</p>
         )}
 
-        {/* Claude CLI warning */}
-        {!validating && claudeWarning && (
+        {/* CLI availability warning */}
+        {!validating && cliWarning && (
           <p className="mt-2 text-sm" style={{ color: "var(--color-warning)" }}>
-            未检测到 claude CLI，请先安装 Claude Code
+            {cliName === "codex"
+              ? "未检测到 codex CLI，请先安装：npm i -g @openai/codex"
+              : "未检测到 claude CLI，请先安装 Claude Code"}
           </p>
+        )}
+        {!validating && result?.checks.cliConfigError && (
+          <p className="mt-2 text-sm" style={{ color: "var(--color-warning)" }}>
+            prd.json 的 cli 字段非法：{result.checks.cliConfigError}
+          </p>
+        )}
+        {!validating && result && allPathChecksPassed && !cliWarning && (
+          <p className="mt-2 text-xs" style={{ color: "var(--color-text-secondary)" }}>
+            Using CLI: {cliName}{cliIsDefault ? " (default)" : ""}
+          </p>
+        )}
+
+        {/* CLI selector — visible whenever prd.json exists, even if current CLI blocked */}
+        {!validating && !isRunning && result?.checks.hasPrdJson && (
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <label htmlFor="cli-select" className="text-sm font-medium" style={{ color: "var(--color-text-secondary)" }}>
+              CLI
+            </label>
+            <select
+              id="cli-select"
+              value={cliName}
+              disabled={cliSwitching}
+              onChange={async (e) => {
+                const next = e.target.value as "claude" | "codex";
+                if (next === cliName) return;
+                setCliSwitching(true);
+                try {
+                  const res = await fetch("/api/ralph/set-cli", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ projectPath: path, cli: next }),
+                  });
+                  if (!res.ok) {
+                    const data = (await res.json().catch(() => ({}))) as { error?: string };
+                    alert(data.error ?? "切换 CLI 失败");
+                  }
+                } catch {
+                  alert("网络错误，切换 CLI 失败");
+                } finally {
+                  setCliSwitching(false);
+                  await validate(path);
+                }
+              }}
+              className="rounded-lg border px-3 py-2 text-sm bg-white/5 border-white/10 text-white focus:outline-none transition-all duration-200 disabled:opacity-50"
+              data-testid="cli-select"
+            >
+              <option value="claude">claude</option>
+              <option value="codex">codex</option>
+            </select>
+            <span className="text-xs" style={{ color: "var(--color-text-muted)" }}>
+              {cliName === "codex"
+                ? "Codex: --yolo + --skip-git-repo-check"
+                : "Claude: --dangerously-skip-permissions"}
+            </span>
+          </div>
         )}
 
         {!validating && noPrdJson && (
@@ -575,27 +637,29 @@ export default function Home() {
         {isFullyValid && (
           <div className="mt-6 space-y-4">
             {!isRunning && (
-              <div className="flex items-center gap-3">
-                <label htmlFor="max-iterations" className="text-sm font-medium" style={{ color: "var(--color-text-secondary)" }}>
-                  迭代次数
-                </label>
-                <input
-                  id="max-iterations"
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={maxIterations}
-                  onChange={(e) => setMaxIterations(Math.max(1, parseInt(e.target.value) || 1))}
-                  className="w-20 rounded-lg border px-3 py-2 text-sm bg-white/5 border-white/10 text-white focus:outline-none transition-all duration-200"
-                  onFocus={(e) => {
-                    e.currentTarget.style.borderColor = "var(--color-accent)";
-                    e.currentTarget.style.boxShadow = "0 0 0 3px rgba(59,130,246,0.15)";
-                  }}
-                  onBlur={(e) => {
-                    e.currentTarget.style.borderColor = "rgba(255,255,255,0.1)";
-                    e.currentTarget.style.boxShadow = "none";
-                  }}
-                />
+              <div className="flex flex-wrap items-center gap-4">
+                <div className="flex items-center gap-3">
+                  <label htmlFor="max-iterations" className="text-sm font-medium" style={{ color: "var(--color-text-secondary)" }}>
+                    迭代次数
+                  </label>
+                  <input
+                    id="max-iterations"
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={maxIterations}
+                    onChange={(e) => setMaxIterations(Math.max(1, parseInt(e.target.value) || 1))}
+                    className="w-20 rounded-lg border px-3 py-2 text-sm bg-white/5 border-white/10 text-white focus:outline-none transition-all duration-200"
+                    onFocus={(e) => {
+                      e.currentTarget.style.borderColor = "var(--color-accent)";
+                      e.currentTarget.style.boxShadow = "0 0 0 3px rgba(59,130,246,0.15)";
+                    }}
+                    onBlur={(e) => {
+                      e.currentTarget.style.borderColor = "rgba(255,255,255,0.1)";
+                      e.currentTarget.style.boxShadow = "none";
+                    }}
+                  />
+                </div>
               </div>
             )}
 

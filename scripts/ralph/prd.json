@@ -1,113 +1,59 @@
 {
   "project": "ralph-dashboard",
-  "branchName": "ralph/user-login",
-  "description": "用户登录功能 — 为 Dashboard 增加基于 JWT 的用户认证系统，包括注册、登录、会话管理和路由保护",
+  "branchName": "feat/collapsible-iterations",
+  "description": "优化 Terminal 输出展示 — 已完成的迭代用可折叠 Section 包装，默认收起以减少占用空间；正在进行的迭代默认展开",
   "userStories": [
     {
       "id": "US-001",
-      "title": "用户数据模型与存储",
-      "description": "As a developer, I need a user data model and file-based storage so that user credentials can be persisted.",
+      "title": "可折叠迭代区块组件",
+      "description": "As a user, I need a collapsible section component so that completed iterations can be collapsed to save screen space.",
       "acceptanceCriteria": [
-        "在 src/types/index.ts 中添加 User 类型：{ id: string; username: string; passwordHash: string; createdAt: string }",
-        "在 src/types/index.ts 中添加 LoginRequest 类型：{ username: string; password: string }",
-        "在 src/types/index.ts 中添加 LoginResponse 类型：{ success: boolean; token?: string; error?: string }",
-        "在 src/types/index.ts 中添加 RegisterRequest 类型：{ username: string; password: string }",
-        "在 src/types/index.ts 中添加 RegisterResponse 类型：{ success: boolean; error?: string }",
-        "创建 src/lib/user-store.ts，使用 JSON 文件存储用户数据（存储路径：data/users.json）",
-        "user-store 导出 getUsers、getUserByUsername、createUser 三个异步函数",
-        "密码使用 Node.js 内置 crypto.scryptSync 进行哈希，不引入额外依赖",
-        "data/ 目录添加到 .gitignore",
+        "创建 src/components/chat/CollapsibleIterationSection.tsx 组件",
+        "Props 接口：{ iterationNumber: number; storyId: string; storyTitle: string; success: boolean | null; defaultExpanded: boolean; children: React.ReactNode }",
+        "收起状态下显示单行摘要：迭代编号、Story ID、标题、成功/失败状态图标（✓ 绿色 / ✗ 红色），右侧显示展开箭头 ▶",
+        "展开状态下显示完整子内容，摘要栏右侧显示折叠箭头 ▼",
+        "点击摘要栏可切换收起/展开状态",
+        "收起/展开有 CSS transition 动画（高度过渡或 max-height 过渡），过渡时间 200-300ms",
+        "样式与现有 Terminal 深色主题一致（bg-[#1e1e1e]、border-white/10 风格）",
         "Typecheck passes"
       ],
       "priority": 1,
       "passes": true,
-      "notes": "使用文件存储避免引入数据库依赖，保持项目轻量。scryptSync 是 Node.js 内置加密函数，无需安装额外包。"
+      "notes": "参考现有 ThinkingBlock.tsx 和 ToolCallBlock.tsx 的折叠模式（▶/▼ 箭头、hover 效果）。success 为 null 表示迭代尚未结束（正在进行中）。"
     },
     {
       "id": "US-002",
-      "title": "注册 API",
-      "description": "As a new user, I want to register an account so that I can access the Dashboard.",
+      "title": "按迭代分组渲染项并包装已完成迭代",
+      "description": "As a user, I want completed iterations to be grouped and wrapped in collapsible sections so that the terminal output is more compact and easier to navigate.",
       "acceptanceCriteria": [
-        "创建 src/app/api/auth/register/route.ts，导出 async function POST(request: NextRequest)",
-        "请求体 JSON 格式：{ username: string; password: string }",
-        "校验 username 长度 3-20 字符，仅允许字母数字下划线，不符合返回 { success: false, error: '用户名需 3-20 字符，仅支持字母、数字、下划线' } + status 400",
-        "校验 password 长度至少 6 字符，不符合返回 { success: false, error: '密码至少 6 个字符' } + status 400",
-        "校验用户名不重复，重复返回 { success: false, error: '用户名已存在' } + status 409",
-        "注册成功返回 { success: true } + status 201",
+        "修改 src/components/TerminalOutput.tsx，将 items 数组按迭代分组（以 IterationHeader 开始、IterationFooter 结束为一组）",
+        "每个已完成的迭代组（有 IterationFooter 的）用 CollapsibleIterationSection 包装，defaultExpanded 为 false（默认收起）",
+        "当前正在进行的迭代（无 IterationFooter 的最后一组）不使用 CollapsibleIterationSection 包装，或 defaultExpanded 为 true（默认展开）",
+        "不属于任何迭代的 items（迭代之前的输出）保持原样渲染，不包装",
+        "收起状态的已完成迭代仅占一行高度，显著减少垂直空间占用",
+        "展开已完成迭代后，内部内容（ThinkingBlock、ToolCallBlock、ToolResultBlock、TextLine 等）渲染与之前完全一致",
         "Typecheck passes"
       ],
       "priority": 2,
       "passes": true,
-      "notes": "用户名校验使用正则 /^[a-zA-Z0-9_]{3,20}$/。"
+      "notes": "分组逻辑：遍历 items 数组，遇到 IterationHeader 开始新组，遇到 IterationFooter 关闭当前组。IterationHeader 和 IterationFooter 本身不再单独渲染，其信息提取到 CollapsibleIterationSection 的 props 中。"
     },
     {
       "id": "US-003",
-      "title": "登录 API 与 JWT 签发",
-      "description": "As a registered user, I want to log in and receive a token so that I can access protected resources.",
+      "title": "新迭代到来时自动收起上一迭代",
+      "description": "As a user, I want the previous iteration to automatically collapse when a new iteration starts, so that I always focus on the latest activity.",
       "acceptanceCriteria": [
-        "创建 src/app/api/auth/login/route.ts，导出 async function POST(request: NextRequest)",
-        "请求体 JSON 格式：{ username: string; password: string }",
-        "用户名不存在或密码错误返回 { success: false, error: '用户名或密码错误' } + status 401",
-        "登录成功使用 jose 库签发 JWT，payload 包含 { sub: userId, username }，过期时间 7 天",
-        "JWT secret 从环境变量 JWT_SECRET 读取，未设置时使用默认值 'ralph-dashboard-dev-secret'",
-        "登录成功返回 { success: true, token: '<jwt>' }",
-        "创建 src/lib/auth.ts 导出 signToken(payload) 和 verifyToken(token) 工具函数",
-        "在 package.json 中添加 jose 依赖",
+        "当 WebSocket 收到新的 iteration-start 消息时，之前正在展开的迭代自动切换为收起状态",
+        "使用 React state 管理每个迭代的展开/收起状态，而非仅依赖 defaultExpanded prop",
+        "用户手动展开的已完成迭代不会被新迭代到来时自动收起（仅自动收起「上一个正在进行的迭代」）",
+        "自动收起时有平滑的过渡动画，与手动点击收起的动画一致",
+        "页面自动滚动到新迭代的起始位置（scrollIntoView）",
         "Typecheck passes"
       ],
       "priority": 3,
       "passes": true,
-      "notes": "jose 是轻量级 JWT 库，支持 Edge Runtime。使用 HS256 算法。"
-    },
-    {
-      "id": "US-004",
-      "title": "认证中间件与路由保护",
-      "description": "As a system administrator, I want API routes to be protected so that only authenticated users can access Dashboard functionality.",
-      "acceptanceCriteria": [
-        "创建 src/middleware.ts，使用 Next.js Middleware 拦截受保护路由",
-        "中间件拦截路径：除 /api/auth/login、/api/auth/register、/login、/_next/、/favicon.ico 外的所有请求",
-        "从请求 Cookie 中读取名为 'token' 的值，或从 Authorization header 读取 Bearer token",
-        "token 无效或缺失时：API 路由返回 { error: 'Unauthorized' } + status 401；页面路由重定向到 /login",
-        "token 有效时放行请求，并在 request header 中注入 x-user-id 和 x-user-name",
-        "Typecheck passes"
-      ],
-      "priority": 4,
-      "passes": true,
-      "notes": "Next.js Middleware 运行在 Edge Runtime，jose 库兼容 Edge。中间件配置使用 export const config = { matcher } 精确匹配路径。"
-    },
-    {
-      "id": "US-005",
-      "title": "登录页面 UI",
-      "description": "As a user, I want a login page where I can enter my credentials to access the Dashboard.",
-      "acceptanceCriteria": [
-        "创建 src/app/login/page.tsx 登录页面",
-        "页面居中显示登录表单卡片，风格与现有 Dashboard 深色主题一致（bg-slate-900，border-white/10）",
-        "表单包含用户名输入框、密码输入框、登录按钮、切换到注册模式的链接",
-        "支持登录/注册两种模式切换，注册模式增加确认密码输入框",
-        "登录成功后将 token 存入 Cookie（httpOnly=false，path=/，maxAge=7天）并跳转到 /",
-        "注册成功后自动切换到登录模式并显示成功提示",
-        "错误信息以红色文字显示在表单下方",
-        "按钮在请求中显示 loading 状态（disabled + '登录中...' / '注册中...'）",
-        "Typecheck passes"
-      ],
-      "priority": 5,
-      "passes": true,
-      "notes": "登录页不经过中间件保护（已在 US-004 的 matcher 中排除 /login）。Cookie 设置 httpOnly=false 是为了中间件可以读取。"
-    },
-    {
-      "id": "US-006",
-      "title": "用户状态展示与登出",
-      "description": "As a logged-in user, I want to see my username and be able to log out from the Dashboard.",
-      "acceptanceCriteria": [
-        "在 src/app/page.tsx 顶部导航区域右侧显示当前用户名（从 Cookie 中的 token 解析）",
-        "用户名旁边显示 '登出' 按钮，样式与现有按钮风格一致",
-        "点击登出按钮清除 token Cookie 并跳转到 /login",
-        "创建 src/lib/client-auth.ts 导出 getTokenPayload() 函数，在客户端解析 JWT payload（不验证签名，仅解码）",
-        "Typecheck passes"
-      ],
-      "priority": 6,
-      "passes": true,
-      "notes": "客户端仅需解码 JWT 获取用户名用于展示，安全验证由服务端中间件负责。使用 atob 解码 JWT payload 部分即可。"
+      "notes": "需要在 TerminalOutput 中维护一个 expandedIterations: Set<number> 状态来追踪哪些迭代当前是展开的。新迭代到来时，从 Set 中移除上一个「正在进行」的迭代编号，并添加新迭代编号。"
     }
-  ]
+  ],
+  "cli": "codex"
 }

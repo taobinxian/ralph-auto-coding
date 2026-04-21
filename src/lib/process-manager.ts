@@ -2,6 +2,9 @@ import { v4 as uuidv4 } from "uuid";
 import type { WebSocket } from "ws";
 import type { TaskInfo, WsMessage } from "@/types";
 import { RalphRunner } from "@/lib/ralph-runner";
+import { createProvider } from "@/lib/cli-providers";
+import { isCodexDisabled, readPrdCli } from "@/lib/cli-detect";
+import type { ProviderName } from "@/lib/cli-providers/types";
 
 interface InternalTask extends TaskInfo {
   runner: RalphRunner | null;
@@ -12,10 +15,26 @@ interface InternalTask extends TaskInfo {
 
 const MAX_BUFFER_LINES = 1000;
 
+async function resolveCliName(projectPath: string): Promise<ProviderName> {
+  const info = await readPrdCli(projectPath);
+  if (info.invalidCli) {
+    throw new Error(`Invalid prd.json cli field: ${info.invalidCli}`);
+  }
+  if (info.cliName === "codex" && isCodexDisabled()) {
+    throw new Error(
+      "codex CLI is disabled via RALPH_DISABLE_CODEX env var. Unset the env var or change prd.json cli to 'claude'.",
+    );
+  }
+  return info.cliName;
+}
+
 class ProcessManager {
   private tasks = new Map<string, InternalTask>();
 
-  start(projectPath: string, maxIterations?: number): string {
+  async start(projectPath: string, maxIterations?: number): Promise<string> {
+    const cliName = await resolveCliName(projectPath);
+    const provider = createProvider(cliName);
+
     const taskId = uuidv4();
 
     // Clear old non-running task buffers when starting a new task
@@ -31,6 +50,7 @@ class ProcessManager {
     }
 
     const runner = new RalphRunner({
+      provider,
       onIterationStart: (iteration, storyId, storyTitle) => {
         this.broadcastEvent(task, {
           type: "iteration-start",
@@ -177,10 +197,18 @@ class ProcessManager {
     }
 
     task.status = "stopped";
+    task.exitCode = task.exitCode ?? 130; // 130 = SIGINT-ish convention for user stop
 
     if (task.runner) {
       task.runner.stop();
     }
+
+    // Broadcast exit so UI can move out of "executing" state.
+    this.broadcastEvent(task, {
+      type: "exit",
+      code: task.exitCode,
+      timestamp: Date.now(),
+    });
 
     return true;
   }

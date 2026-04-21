@@ -37,7 +37,13 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const taskId = processManager.start(projectPath, maxIterations);
+  let taskId: string;
+  try {
+    taskId = await processManager.start(projectPath, maxIterations);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Failed to start Ralph runner";
+    return NextResponse.json({ error: message }, { status: 400 });
+  }
 
   // Update .last-branch with current prd.json branchName
   try {

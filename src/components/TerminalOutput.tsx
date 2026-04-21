@@ -4,10 +4,9 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import Convert from "ansi-to-html";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import type { WsMessage } from "@/types";
+import type { RalphEvent, WsMessage } from "@/types";
 import {
-  parseStreamEvent,
-  parseToolResult,
+  applyBlockEvent,
   type ChatBlock,
 } from "@/lib/stream-parser";
 import ThinkingBlock from "@/components/chat/ThinkingBlock";
@@ -132,6 +131,9 @@ export default function TerminalOutput({ taskId }: { taskId: string | null }) {
   const [exitCode, setExitCode] = useState<number | null>(null);
   const [expandedIterations, setExpandedIterations] = useState<Set<number>>(new Set());
   const currentIterationRef = useRef<number | null>(null);
+  const autoExpandedIterationRef = useRef<number | null>(null);
+  const pendingScrollIterationRef = useRef<number | null>(null);
+  const iterationSectionRefs = useRef(new Map<number, HTMLDivElement>());
   const containerRef = useRef<HTMLDivElement>(null);
   const autoScrollRef = useRef(true);
   const wsRef = useRef<WebSocket | null>(null);
@@ -173,16 +175,21 @@ export default function TerminalOutput({ taskId }: { taskId: string | null }) {
   const processMessage = useCallback((msg: WsMessage) => {
     if (msg.type === "iteration-start") {
       const newIteration = msg.iteration ?? 0;
-      // Auto-collapse previous iteration, expand new one
+      const previousAutoExpanded = autoExpandedIterationRef.current;
+
+      // Auto-collapse the previously auto-expanded iteration, but keep
+      // manually expanded completed iterations open.
       setExpandedIterations((prev) => {
         const next = new Set(prev);
-        if (currentIterationRef.current !== null) {
-          next.delete(currentIterationRef.current);
+        if (previousAutoExpanded !== null) {
+          next.delete(previousAutoExpanded);
         }
         next.add(newIteration);
         return next;
       });
       currentIterationRef.current = newIteration;
+      autoExpandedIterationRef.current = newIteration;
+      pendingScrollIterationRef.current = newIteration;
 
       // Snapshot current blocks into completed items, then start fresh
       setCurrentBlocks((prev) => {
@@ -208,11 +215,16 @@ export default function TerminalOutput({ taskId }: { taskId: string | null }) {
         },
       ]);
     } else if (msg.type === "iteration-end") {
+      const completedIteration = msg.iteration ?? 0;
+
       // Snapshot current blocks, add footer
       const finalBlocks = currentBlocksRef.current;
       currentBlocksRef.current = [];
       setCurrentBlocks([]);
       setIsStreaming(false);
+      if (currentIterationRef.current === completedIteration) {
+        currentIterationRef.current = null;
+      }
 
       setItems((prev) => {
         const next = [...prev];
@@ -227,30 +239,38 @@ export default function TerminalOutput({ taskId }: { taskId: string | null }) {
         return next;
       });
     } else if (msg.type === "stream-event" && msg.event) {
-      const event = msg.event as Record<string, unknown>;
-      if (event.type === "tool_result_event") {
-        // Tool result from RalphRunner - parse tool_result content
-        const message = event.message as Record<string, unknown> | undefined;
-        const content = message?.content as Array<Record<string, unknown>> | undefined;
-        if (content) {
-          for (const item of content) {
-            if (item.type === "tool_result") {
-              const updated = parseToolResult(currentBlocksRef.current, item);
-              currentBlocksRef.current = updated;
-              setCurrentBlocks(updated);
-            }
-          }
+      const event: RalphEvent = msg.event;
+      switch (event.kind) {
+        case "block_start":
+        case "block_delta":
+        case "block_stop":
+        case "tool_result": {
+          const updated = applyBlockEvent(
+            currentBlocksRef.current,
+            event,
+            messageOffsetRef.current,
+          );
+          currentBlocksRef.current = updated;
+          setCurrentBlocks(updated);
+          setIsStreaming(true);
+          break;
         }
-      } else if (event.type === "message_start") {
-        // New message in the same turn — update offset so content_block indices are correct
-        const nonResultCount = currentBlocksRef.current.filter((b) => b.type !== "tool_result").length;
-        messageOffsetRef.current = nonResultCount;
-      } else {
-        const updated = parseStreamEvent(currentBlocksRef.current, event, messageOffsetRef.current);
-        currentBlocksRef.current = updated;
-        setCurrentBlocks(updated);
+        case "message_start": {
+          const nonResultCount = currentBlocksRef.current.filter(
+            (b) => b.type !== "tool_result",
+          ).length;
+          messageOffsetRef.current = nonResultCount;
+          setIsStreaming(true);
+          break;
+        }
+        case "result":
+          // session stats — not rendered in terminal, preserve loading while child still alive
+          break;
+        case "raw":
+          // Codex turn.started / Claude ping / etc. — keep loading state
+          setIsStreaming(true);
+          break;
       }
-      setIsStreaming(true);
     } else if (msg.type === "progress-update") {
       // Handled by ProgressPanel, ignore here
     } else if (msg.type === "replay" && msg.lines) {
@@ -284,7 +304,16 @@ export default function TerminalOutput({ taskId }: { taskId: string | null }) {
               success: replayMsg.success ?? false,
             });
           } else if (replayMsg.type === "stream-event" && replayMsg.event) {
-            replayBlocks = parseStreamEvent(replayBlocks, replayMsg.event);
+            const event: RalphEvent = replayMsg.event;
+            if (
+              event.kind === "block_start" ||
+              event.kind === "block_delta" ||
+              event.kind === "block_stop" ||
+              event.kind === "tool_result"
+            ) {
+              replayBlocks = applyBlockEvent(replayBlocks, event);
+            }
+            // message_start / result / raw: not relevant for block replay
           } else if (replayMsg.type === "stdout" || replayMsg.type === "stderr") {
             // Legacy text lines
             if (replayMsg.data) {
@@ -300,24 +329,43 @@ export default function TerminalOutput({ taskId }: { taskId: string | null }) {
         }
       }
 
-      // If there are still unfinished blocks from replay, set as current streaming blocks
+      // If there are still unfinished blocks from replay, restore them as the
+      // active streaming content. Otherwise clear any stale live blocks.
       if (replayBlocks.length > 0) {
         currentBlocksRef.current = replayBlocks;
         setCurrentBlocks(replayBlocks);
         setIsStreaming(true);
+      } else {
+        currentBlocksRef.current = [];
+        setCurrentBlocks([]);
+        setIsStreaming(false);
       }
 
       setItems(replayItems);
 
-      // Initialize expandedIterations from replay: only expand the last (current/most recent) iteration
-      const replayIterations: number[] = [];
+      // Initialize iteration expansion from replay: only keep an unfinished
+      // iteration expanded so completed history stays compact by default.
+      const completedIterations = new Set<number>();
+      let replayActiveIteration: number | null = null;
       for (const ri of replayItems) {
-        if (ri.kind === "iteration-start") replayIterations.push(ri.iteration);
+        if (ri.kind === "iteration-start") {
+          replayActiveIteration = ri.iteration;
+        } else if (ri.kind === "iteration-end") {
+          completedIterations.add(ri.iteration);
+          if (replayActiveIteration === ri.iteration) {
+            replayActiveIteration = null;
+          }
+        }
       }
-      if (replayIterations.length > 0) {
-        const lastIter = replayIterations[replayIterations.length - 1];
-        setExpandedIterations(new Set([lastIter]));
-        currentIterationRef.current = lastIter;
+
+      if (replayActiveIteration !== null && !completedIterations.has(replayActiveIteration)) {
+        setExpandedIterations(new Set([replayActiveIteration]));
+        currentIterationRef.current = replayActiveIteration;
+        autoExpandedIterationRef.current = replayActiveIteration;
+      } else {
+        setExpandedIterations(new Set());
+        currentIterationRef.current = null;
+        autoExpandedIterationRef.current = null;
       }
     } else if (msg.type === "stdout" || msg.type === "stderr") {
       // Legacy text fallback
@@ -356,6 +404,12 @@ export default function TerminalOutput({ taskId }: { taskId: string | null }) {
       setCurrentBlocks([]);
       setIsStreaming(false);
       setExitCode(null);
+      setExpandedIterations(new Set());
+      messageOffsetRef.current = 0;
+      currentIterationRef.current = null;
+      autoExpandedIterationRef.current = null;
+      pendingScrollIterationRef.current = null;
+      iterationSectionRefs.current.clear();
       userScrolledUpRef.current = false;
     }
 
@@ -390,6 +444,21 @@ export default function TerminalOutput({ taskId }: { taskId: string | null }) {
       wsRef.current = null;
     };
   }, [taskId, processMessage]);
+
+  useEffect(() => {
+    const pendingIteration = pendingScrollIterationRef.current;
+    if (pendingIteration === null) return;
+
+    const target = iterationSectionRefs.current.get(pendingIteration);
+    if (!target) return;
+
+    const frameId = window.requestAnimationFrame(() => {
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+      pendingScrollIterationRef.current = null;
+    });
+
+    return () => window.cancelAnimationFrame(frameId);
+  }, [items]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-gray-700">
@@ -478,39 +547,60 @@ export default function TerminalOutput({ taskId }: { taskId: string | null }) {
             const isLastUnclosed = !isComplete && gi === groups.length - 1;
 
             return (
-              <CollapsibleIterationSection
+              <div
                 key={`iter-${iterNum}`}
-                iterationNumber={iterNum}
-                storyId={header.storyId}
-                storyTitle={header.storyTitle}
-                success={isComplete ? (footer?.success ?? null) : null}
-                defaultExpanded={!isComplete}
-                expanded={isExpanded}
-                onToggle={() => {
-                  setExpandedIterations((prev) => {
-                    const next = new Set(prev);
-                    if (next.has(iterNum)) next.delete(iterNum);
-                    else next.add(iterNum);
-                    return next;
-                  });
+                ref={(node) => {
+                  if (node) {
+                    iterationSectionRefs.current.set(iterNum, node);
+                  } else {
+                    iterationSectionRefs.current.delete(iterNum);
+                  }
                 }}
               >
-                {children.map((child, ci) => {
-                  if (child.kind === "blocks") {
-                    return <div key={ci} className="my-1"><BlocksRenderer blocks={child.blocks} isStreaming={false} /></div>;
-                  }
-                  if (child.kind === "text") {
-                    return <div key={ci} className="whitespace-pre-wrap break-all font-mono" dangerouslySetInnerHTML={{ __html: child.html }} />;
-                  }
-                  return null;
-                })}
-                {/* Include current streaming blocks inside the active iteration */}
-                {isLastUnclosed && currentBlocks.length > 0 && (
-                  <div className="my-1">
-                    <BlocksRenderer blocks={currentBlocks} isStreaming={isStreaming} />
-                  </div>
-                )}
-              </CollapsibleIterationSection>
+                <CollapsibleIterationSection
+                  iterationNumber={iterNum}
+                  storyId={header.storyId}
+                  storyTitle={header.storyTitle}
+                  success={isComplete ? (footer?.success ?? null) : null}
+                  defaultExpanded={!isComplete}
+                  expanded={isExpanded}
+                  onToggle={() => {
+                    if (isComplete && autoExpandedIterationRef.current === iterNum) {
+                      autoExpandedIterationRef.current = null;
+                    }
+                    setExpandedIterations((prev) => {
+                      const next = new Set(prev);
+                      if (next.has(iterNum)) next.delete(iterNum);
+                      else next.add(iterNum);
+                      return next;
+                    });
+                  }}
+                >
+                  {children.map((child, ci) => {
+                    if (child.kind === "blocks") {
+                      return <div key={ci} className="my-1"><BlocksRenderer blocks={child.blocks} isStreaming={false} /></div>;
+                    }
+                    if (child.kind === "text") {
+                      return <div key={ci} className="whitespace-pre-wrap break-all font-mono" dangerouslySetInnerHTML={{ __html: child.html }} />;
+                    }
+                    return null;
+                  })}
+                  {/* Include current streaming blocks inside the active iteration */}
+                  {isLastUnclosed && currentBlocks.length > 0 && (
+                    <div className="my-1">
+                      <BlocksRenderer blocks={currentBlocks} isStreaming={isStreaming} />
+                    </div>
+                  )}
+                  {/* Pre-first-block placeholder — shown for Codex (no token-level streaming)
+                      where the agent may be reasoning for several seconds before the first block. */}
+                  {isLastUnclosed && isStreaming && currentBlocks.length === 0 && (
+                    <div className="my-2 flex items-center gap-2 text-xs text-gray-400 italic">
+                      <span className="inline-block h-1.5 w-1.5 rounded-full bg-blue-400 animate-pulse" />
+                      Agent thinking…
+                    </div>
+                  )}
+                </CollapsibleIterationSection>
+              </div>
             );
           });
         })()}

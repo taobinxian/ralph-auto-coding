@@ -58,7 +58,8 @@ export default function ToolResultBlock({
   toolName,
 }: ToolResultBlockProps) {
   const lineCount = useMemo(() => countLines(content), [content]);
-  const defaultCollapsed = toolName === "Bash" ? lineCount > 20 : lineCount > 50;
+  const isShellLike = toolName === "Bash" || toolName === "shell";
+  const defaultCollapsed = isShellLike ? lineCount > 20 : lineCount > 50;
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
 
   const borderColor = isError ? "border-red-500" : "border-gray-600";
@@ -94,8 +95,8 @@ export default function ToolResultBlock({
     );
   }
 
-  // Bash result - terminal style output
-  if (toolName === "Bash") {
+  // Bash / shell result - terminal style output
+  if (isShellLike) {
     return (
       <div className={`ml-4 pl-3 border-l-2 ${borderColor} my-1`}>
         {collapsed ? (

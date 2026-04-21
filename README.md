@@ -61,8 +61,25 @@
 ### 前提条件
 
 - Node.js 18+
-- [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) 已安装（`npm install -g @anthropic-ai/claude-code`）
+- 至少一个 Agent CLI（按项目可切换，见下方「选择 CLI」）：
+  - [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code)：`npm install -g @anthropic-ai/claude-code`
+  - [OpenAI Codex CLI](https://developers.openai.com/codex)：`npm install -g @openai/codex`（需完成 `codex auth`）
 - Git
+
+### 选择 CLI（Claude vs Codex）
+
+每个项目在 `scripts/ralph/prd.json` 顶层的 `cli` 字段决定使用哪个 Agent CLI：
+
+```json
+{ "project": "...", "cli": "codex", "userStories": [...] }
+```
+
+- `cli: "claude"`（默认，字段缺失时等价）：调用 `claude -p <prompt> --output-format stream-json --include-partial-messages --dangerously-skip-permissions`
+- `cli: "codex"`：调用 `codex exec --json --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox <prompt>`
+
+在 Dashboard 项目页上，验证通过后会出现 CLI 下拉切换（仅当 prd.json 已存在时可见），切换后立即写回 `prd.json`。
+
+**安全提示**：两个 CLI 都以跳权限/跳沙箱的方式运行，等价于给 Agent 完整 shell 能力，请只在受控的仓库中使用。若临时需要强制 Claude 覆盖 Codex 选择，设置 `RALPH_DISABLE_CODEX=1` 即可。
 
 ### 安装
 
@@ -178,12 +195,17 @@ ralph-auto-coding/
 |------|--------|------|
 | `PORT` | 3000 | 服务端口 |
 | `JWT_SECRET` | `ralph-dashboard-dev-secret` | JWT 签名密钥（生产环境必须修改） |
+| `RALPH_DISABLE_CODEX` | — | 设为 `1` 或 `true` 时拒绝使用 Codex CLI（即便 prd.json 声明 `cli: "codex"`），作为 Codex 侧异常的紧急逃生舱 |
 
 ### 运行测试
 
 ```bash
+# 单元测试（provider / runner / CLI 检测）
+npm run test:providers
+
+# e2e 测试
 npx playwright install chromium   # 首次安装浏览器
-npm run test:e2e                  # 运行 e2e 测试
+npm run test:e2e
 ```
 
 ## License
