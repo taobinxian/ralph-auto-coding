@@ -35,7 +35,7 @@
         "Typecheck passes"
       ],
       "priority": 2,
-      "passes": false,
+      "passes": true,
       "notes": "分组逻辑：遍历 items 数组，遇到 IterationHeader 开始新组，遇到 IterationFooter 关闭当前组。IterationHeader 和 IterationFooter 本身不再单独渲染，其信息提取到 CollapsibleIterationSection 的 props 中。"
     },
     {
@@ -51,7 +51,7 @@
         "Typecheck passes"
       ],
       "priority": 3,
-      "passes": false,
+      "passes": true,
       "notes": "需要在 TerminalOutput 中维护一个 expandedIterations: Set<number> 状态来追踪哪些迭代当前是展开的。新迭代到来时，从 Set 中移除上一个「正在进行」的迭代编号，并添加新迭代编号。"
     }
   ],

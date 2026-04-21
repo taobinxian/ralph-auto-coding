@@ -11,7 +11,7 @@ Started: 2026-04-11
 - WsMessage type：stream-event | iteration-start | iteration-end | progress-update | stdout | stderr | exit | replay
 - chat/ 子组件：ThinkingBlock、ToolCallBlock、ToolResultBlock、DiffView、CollapsibleIterationSection
 - TerminalOutput 按迭代分组渲染，已完成迭代用 CollapsibleIterationSection 包装默认收起
-- expandedIterations: Set<number> 管理展开状态，新迭代到来自动收起上一个
+- TerminalOutput 用 `expandedIterations` + `autoExpandedIterationRef` 区分“当前自动展开的活跃迭代”和“用户手动展开的历史迭代”，新迭代只自动收起前者
 - 全局设计系统 CSS 变量在 globals.css :root，字体 Outfit + JetBrains Mono
 - 用户认证：JWT (HS256) + scrypt 密码哈希 + data/users.json 存储
 - 生产模式用 npm run serve（自动恢复），开发用 npm run dev
@@ -27,4 +27,29 @@ Started: 2026-04-11
   - Terminal 区块如果既要支持默认展开，又要支持父组件接管状态，最好同时暴露 `defaultExpanded` 和 `expanded/onToggle`
   - 对流式增长的内容做折叠动画时，`max-height: none` 不会平滑过渡，使用测量后的像素高度更可靠
   - 当前仓库的 `npm run lint` 会进入 Next.js ESLint 初始化交互，后续若要把 lint 纳入自动检查，需要先补齐 ESLint 配置
+---
+
+## 2026-04-21 10:44:59 CST - US-002
+- 确认并交付了 `src/components/TerminalOutput.tsx` 中的按迭代分组渲染逻辑：`iteration-start` 到 `iteration-end` 之间的项会聚合成一组，已完成迭代通过 `CollapsibleIterationSection` 默认收起，未结束的最后一组保持展开
+- 验证了迭代前的独立输出仍按原样渲染，且迭代头尾事件本身不会重复出现在终端内容里
+- 运行质量检查：`rm -rf .next && npx tsc --noEmit` 通过；`npm run test:providers` 87/87 通过；`npm run build` 仍因现有 `"<Html> should not be imported outside of pages/_document"` 预渲染问题失败，未发现与本 story 相关的新报错
+- 尝试使用浏览器自动化做 UI 验证时，现有本地实例停在登录页，自动化未能稳定完成登录态切换；仍建议在修复当前登录/构建环境问题后再做一次人工终端面板验收
+- Files changed: scripts/ralph/prd.json, scripts/ralph/progress.txt
+- **Learnings for future iterations:**
+  - 这个仓库在手动跑 `tsc` 前最好先清理 `.next`，否则历史 `.next/types` 残留会引用已删除路由，造成假性类型错误
+  - `TerminalOutput` 当前已经把迭代分组、折叠包裹和“当前未结束迭代仍展开”的行为集中在同一个渲染分支里，下一步做自动收起时应直接复用这里的 `expandedIterations` 状态
+  - 当前 `npm run build` 的失败点是全局页面预渲染阶段的 `next/document`/`<Html>` 使用问题，和终端折叠逻辑无关；后续若要恢复“构建必须通过”，需要单独排查这个项目级问题
+---
+
+## 2026-04-21 10:52:16 CST - US-003
+- 完成了 `src/components/TerminalOutput.tsx` 的迭代展开状态管理：新 `iteration-start` 到来时会自动收起上一个自动展开的迭代，并展开当前新迭代
+- 保留了用户对已完成迭代的手动展开意图：历史迭代如果由用户手动重新展开，不会在下一轮自动收起
+- 给每个迭代区块增加了滚动定位 ref，新迭代出现后会通过 `scrollIntoView` 把摘要头部滚到可视区域；同时补齐 task 切换与 replay 时的展开状态重建，避免旧流式块残留
+- 运行质量检查：`rm -rf .next && npx tsc --noEmit` 通过；`npm run test:providers` 87/87 通过
+- 浏览器验收尝试：使用 `agent-browser` 访问 `http://127.0.0.1:3000/` 时，本地实例停留在登录页，当前会话无法进入终端面板复现真实迭代流；仍需要登录后的人工验收补一次 UI 行为确认
+- Files changed: src/components/TerminalOutput.tsx, scripts/ralph/prd.json, scripts/ralph/progress.txt
+- **Learnings for future iterations:**
+  - 仅靠 `expandedIterations` 不足以表达“自动展开”和“用户手动展开”的差异；要保留用户对历史迭代的手动操作，需要额外记录当前自动展开来源
+  - 折叠卡片自身有高度动画时，滚动定位更适合挂在外层稳定容器上，而不是直接依赖会变化高度的内容区域
+  - WebSocket replay 重新建 UI 状态时，应只恢复“未结束”的活跃迭代为展开态，并显式清空旧的 `currentBlocks`/offset，避免重连后出现重复或残留内容
 ---
