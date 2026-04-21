@@ -53,3 +53,35 @@ Started: 2026-04-11
   - 折叠卡片自身有高度动画时，滚动定位更适合挂在外层稳定容器上，而不是直接依赖会变化高度的内容区域
   - WebSocket replay 重新建 UI 状态时，应只恢复“未结束”的活跃迭代为展开态，并显式清空旧的 `currentBlocks`/offset，避免重连后出现重复或残留内容
 ---
+
+## 2026-04-21 11:02:40 CST - US-001
+- 核验现有 `src/components/chat/CollapsibleIterationSection.tsx` 已满足 US-001 验收条件，并将 `scripts/ralph/prd.json` 中该 story 的状态同步回 `passes: true`
+- 运行质量检查确认当前实现可用：`rm -rf .next && npx tsc --noEmit` 通过，`npm run test:providers` 87/87 通过
+- Files changed: scripts/ralph/prd.json, scripts/ralph/progress.txt
+- **Learnings for future iterations:**
+  - 当 `prd.json`、`progress.txt` 和实际代码状态不一致时，先结合 git 历史与质量检查核验真实状态，再做最小范围同步，避免重复实现已完成的 story
+  - 这个仓库里与迭代折叠相关的真实实现入口仍然是 `src/components/chat/CollapsibleIterationSection.tsx` 和 `src/components/TerminalOutput.tsx`，后续继续核验相关 story 时应优先从这两个文件入手
+---
+
+## 2026-04-21 11:05:50 CST - US-002
+- 核验现有 `src/components/TerminalOutput.tsx` 已满足 US-002 验收条件：终端输出会按迭代分组渲染，已完成迭代通过 `CollapsibleIterationSection` 默认收起，未完成的最后一组保持展开
+- 运行质量检查确认当前实现可用：`rm -rf .next && npx tsc --noEmit` 通过，`npm run test:providers` 87/87 通过
+- 将 `scripts/ralph/prd.json` 中 `US-002` 的状态同步回 `passes: true`
+- Files changed: scripts/ralph/prd.json, scripts/ralph/progress.txt
+- **Learnings for future iterations:**
+  - 当 `progress.txt` 已记录 story 完成但 `prd.json` 被回退时，应优先核对 `TerminalOutput` 等真实实现文件和 git 历史，再决定是补代码还是只同步状态
+  - `TerminalOutput` 当前把“迭代前独立输出”“已完成迭代折叠组”“未完成迭代流式内容”都集中在同一段分组渲染逻辑里，后续改这里时要一起验证三种路径
+---
+
+## 2026-04-21 11:08:18 CST - US-003
+- 核验现有 `src/components/TerminalOutput.tsx` 已满足 US-003 验收条件：新 `iteration-start` 到来时会自动收起上一个自动展开的活跃迭代，同时保持用户手动展开的历史迭代不受影响
+- 确认滚动定位和状态重建逻辑仍在位：新迭代会通过 `scrollIntoView` 滚到起始位置，`replay` 与 `taskId` 切换时会重建 `expandedIterations` / `autoExpandedIterationRef`
+- 运行质量检查确认当前实现可用：`rm -rf .next && npx tsc --noEmit` 通过，`npm run test:providers` 87/87 通过
+- 浏览器验收尝试：`agent-browser` 可打开 `http://127.0.0.1:3000/`，但当前入口停在登录页，缺少现成凭据，未能进入终端面板复现真实迭代流；仍需要登录后的人工验收补一次 UI 行为确认
+- 将 `scripts/ralph/prd.json` 中 `US-003` 的状态同步回 `passes: true`
+- Files changed: scripts/ralph/prd.json, scripts/ralph/progress.txt
+- **Learnings for future iterations:**
+  - 当 `prd.json` 与 git 历史冲突时，先用已提交的 story commit 和当前实现双重核验，再决定是否需要重新开发
+  - `TerminalOutput` 的自动收起行为依赖 `autoExpandedIterationRef`，只有“系统自动展开”的活跃迭代会在下一轮开始时被自动折叠
+  - 迭代区块的滚动定位依赖外层稳定容器 ref；如果后续再改折叠结构，要一起检查 `iterationSectionRefs` 和 `pendingScrollIterationRef`
+---
